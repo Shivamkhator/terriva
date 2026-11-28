@@ -1,29 +1,29 @@
 'use client';
 import AnimatedCircularProgressBar from '@/components/CircularProgressBar';
 import dynamic from 'next/dynamic';
-
-const LineChart = dynamic(() => import('@/components/LineChart'), {
-    ssr: false,
-    loading: () => (
-        <div className="flex flex-col items-center justify-center h-48">
-            <video src="/Loader.webm" className="mx-auto w-16 h-16" autoPlay loop muted />
-        </div>
-    ),
-});
-
-const FlowChart = dynamic(() => import('@/components/FlowChart'), {
-    ssr: false,
-    loading: () => (
-        <div className="flex flex-col items-center justify-center h-48">
-            <video src="/Loader.webm" className="mx-auto w-16 h-16" autoPlay loop muted />
-        </div>
-    ),
-});
+import ReactMarkdown from 'react-markdown';
+import { motion } from 'framer-motion';
 import { Session } from "next-auth";
-import { useEffect, useState, useMemo } from 'react';
+import { useEffect, useState, useMemo, useRef } from 'react';
 import { useRouter } from "next/navigation";
-import { ChevronRightIcon, Brain } from "lucide-react"
+import {
+    ChevronRightIcon,
+    Brain,
+    RotateCcw,
+    AlertCircle,
+    Activity,
+} from "lucide-react";
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Card, CardContent } from '@/components/ui/card';
+import { InfoTooltip } from '@/components/ui/info-tooltip';
+import {
+    Tabs,
+    TabsContent,
+    TabsContents,
+    TabsList,
+    TabsTrigger,
+} from '@/components/animate-ui/components/radix/tabs';
 import {
     getLastPeriod,
     getAveragePeriodLength,
@@ -31,10 +31,143 @@ import {
     getNextPeriodDate,
     getDaysUntilNextPeriod,
 } from "@/lib/cycleInsights";
+import type {
+    SerializedPeriod,
+    SerializedFlow,
+    SerializedCycleInsight,
+} from "@/lib/userData";
+
+const LineChart = dynamic(() => import('@/components/LineChart'), {
+    ssr: false,
+    loading: () => (
+        <div className="flex items-center justify-center h-[230px] w-full">
+            <video src="/Loader.webm" className="w-16 h-16" autoPlay loop muted />
+        </div>
+    ),
+});
+
+const FlowChart = dynamic(() => import('@/components/FlowChart'), {
+    ssr: false,
+    loading: () => (
+        <div className="flex flex-1 items-center justify-center min-h-[260px] w-full">
+            <video src="/Loader.webm" className="w-16 h-16" autoPlay loop muted />
+        </div>
+    ),
+});
 
 type CycleClientProps = {
     user: Session["user"];
+    initialTab?: "insights" | "clarity";
+    initialPeriods?: SerializedPeriod[];
+    initialFlows?: SerializedFlow[];
+    initialInsights?: SerializedCycleInsight;
+    initialDefaults?: {
+        defaultCycleLength: number;
+        defaultPeriodLength: number;
+    };
 };
+
+type ChatMessage = {
+    role: "user" | "assistant";
+    content: string;
+    time?: string;
+};
+
+const MAX_QUESTIONS = 5;
+
+const PHASE_SUGGESTIONS = {
+    menstrual: [
+        "Low energy days — rest and hydration can help 🌸",
+        "It’s okay to slow down today. Be kind to your body 💗",
+        "Gentle movement and warmth may feel comforting today.",
+        "You may feel more tired today — listening to your body helps.",
+        "Rest, fluids, and light meals can support you today."
+    ],
+    follicular: [
+        "Your energy may be rising — a good time to start new things ✨",
+        "You might feel clearer and more motivated today.",
+        "This phase often brings fresh energy and focus.",
+        "A great time to plan, learn, or try something new 🌱",
+        "You may feel lighter and more optimistic today."
+    ],
+    ovulation: [
+        "You may feel more confident and social today 🌼",
+        "Your body is at a natural peak of energy right now.",
+        "Good day for communication and connection 💬",
+        "You might feel stronger and more expressive today.",
+        "Energy and mood often feel balanced in this phase."
+    ],
+    luteal: [
+        "Slowing down a bit may feel good today 💛",
+        "Self-care and rest can be especially helpful now.",
+        "You might feel more sensitive — that’s completely normal.",
+        "Focus on comfort and simple routines today.",
+        "Listening to your needs is important in this phase."
+    ]
+};
+
+function getDailySuggestionCached(phase: keyof typeof PHASE_SUGGESTIONS) {
+    const todayStr = new Date().toISOString().split("T")[0];
+    const key = `daily-suggestion-${todayStr}-${phase}`;
+
+    const cached = localStorage.getItem(key);
+    if (cached) return cached;
+
+    const suggestions = PHASE_SUGGESTIONS[phase];
+    const selected = suggestions[Math.floor(Math.random() * suggestions.length)];
+
+    localStorage.setItem(key, selected);
+    return selected;
+}
+
+function getCycleLengths(periodsList: Array<{ startDate: Date }>): number[] {
+    if (periodsList.length < 2) return [];
+
+    const sorted = [...periodsList].sort(
+        (a, b) => a.startDate.getTime() - b.startDate.getTime()
+    );
+
+    const lengths: number[] = [];
+    for (let i = 1; i < sorted.length; i++) {
+        const prev = sorted[i - 1].startDate;
+        const curr = sorted[i].startDate;
+        lengths.push(
+            Math.round((curr.getTime() - prev.getTime()) / (1000 * 60 * 60 * 24))
+        );
+    }
+    return lengths;
+}
+
+function standardDeviation(values: number[]) {
+    if (values.length === 0) return 0;
+    const mean = values.reduce((a, b) => a + b, 0) / values.length;
+    const variance =
+        values.reduce((a, b) => a + (b - mean) ** 2, 0) / values.length;
+    return Math.sqrt(variance);
+}
+
+function cycleRegularityScore(cycleLengths: number[]) {
+    if (cycleLengths.length < 3) {
+        return {
+            score: null,
+            label: "3+ cycles needed",
+        };
+    }
+
+    const sd = standardDeviation(cycleLengths);
+    const score = Math.max(0, Math.min(100, 100 - sd * 10));
+
+    let label = "Irregular";
+    if (sd <= 2) label = "Very Regular";
+    else if (sd <= 4) label = "Regular";
+    else if (sd <= 7) label = "Somewhat Irregular";
+
+    return {
+        score: Math.round(score),
+        label,
+        sd: Math.round(sd * 10) / 10,
+    };
+}
 
 function formatDate(date?: Date) {
     if (!date) return "";
@@ -46,7 +179,7 @@ function formatDate(date?: Date) {
 }
 
 function monthKey(date: Date) {
-    return date.toISOString().slice(0, 7); // YYYY-MM
+    return date.toISOString().slice(0, 7);
 }
 
 function daysBetween(start: Date, end: Date) {
@@ -55,55 +188,58 @@ function daysBetween(start: Date, end: Date) {
     ) + 1;
 }
 
-export default function InsightsClient({ user }: CycleClientProps) {
+export default function InsightsClient({
+    initialTab = "insights",
+    initialPeriods,
+    initialFlows,
+    initialInsights,
+    initialDefaults,
+}: CycleClientProps) {
     const router = useRouter();
+    const [activeTab, setActiveTab] = useState<"insights" | "clarity">(initialTab);
 
-    const [periods, setPeriods] = useState<Array<{ startDate: Date; endDate?: Date }>>([]);
-    const [dailyFlows, setDailyFlows] = useState<Array<{ date: string; intensity: number }>>([]);
+    const [periods, setPeriods] = useState<Array<{ startDate: Date; endDate?: Date }>>(() =>
+        initialPeriods
+            ? initialPeriods.map((p) => ({
+                ...p,
+                startDate: new Date(p.startDate),
+                endDate: p.endDate ? new Date(p.endDate) : undefined,
+            }))
+            : []
+    );
+    const [dailyFlows, setDailyFlows] = useState<Array<{ date: string; intensity: number }>>(() =>
+        initialFlows
+            ? initialFlows.map((f) => ({
+                date: new Date(f.date).toISOString().split('T')[0],
+                intensity: f.intensity,
+            }))
+            : []
+    );
 
-    const [insights, setInsights] = useState<any>(null);
-    const [loadingInsights, setLoadingInsights] = useState<boolean>(true);
+    const [insights, setInsights] = useState<SerializedCycleInsight>(initialInsights ?? null);
+    const [loadingInsights, setLoadingInsights] = useState<boolean>(
+        initialInsights === undefined
+    );
     const [userDefaults, setUserDefaults] = useState<{
         defaultCycleLength: number;
         defaultPeriodLength: number;
     }>({
-        defaultCycleLength: 28,
-        defaultPeriodLength: 5,
+        defaultCycleLength: initialDefaults?.defaultCycleLength ?? 28,
+        defaultPeriodLength: initialDefaults?.defaultPeriodLength ?? 5,
     });
 
-    const phaseSuggestions = {
-        menstrual: [
-            "Low energy days — rest and hydration can help 🌸",
-            "It’s okay to slow down today. Be kind to your body 💗",
-            "Gentle movement and warmth may feel comforting today.",
-            "You may feel more tired today — listening to your body helps.",
-            "Rest, fluids, and light meals can support you today."
-        ],
+    // Clarity chat state
+    const [question, setQuestion] = useState("");
+    const [asking, setAsking] = useState(false);
+    const [conversationHistory, setConversationHistory] = useState<ChatMessage[]>([]);
+    const [questionCount, setQuestionCount] = useState(0);
+    const bottomRef = useRef<HTMLDivElement | null>(null);
 
-        follicular: [
-            "Your energy may be rising — a good time to start new things ✨",
-            "You might feel clearer and more motivated today.",
-            "This phase often brings fresh energy and focus.",
-            "A great time to plan, learn, or try something new 🌱",
-            "You may feel lighter and more optimistic today."
-        ],
-
-        ovulation: [
-            "You may feel more confident and social today 🌼",
-            "Your body is at a natural peak of energy right now.",
-            "Good day for communication and connection 💬",
-            "You might feel stronger and more expressive today.",
-            "Energy and mood often feel balanced in this phase."
-        ],
-
-        luteal: [
-            "Slowing down a bit may feel good today 💛",
-            "Self-care and rest can be especially helpful now.",
-            "You might feel more sensitive — that’s completely normal.",
-            "Focus on comfort and simple routines today.",
-            "Listening to your needs is important in this phase."
-        ]
-    };
+    useEffect(() => {
+        if (activeTab === "clarity") {
+            bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+        }
+    }, [conversationHistory, asking, activeTab]);
 
     const cycleStats = useMemo(() => {
         const avgPeriodLength =
@@ -112,15 +248,8 @@ export default function InsightsClient({ user }: CycleClientProps) {
             getAverageCycleLength(periods) ?? userDefaults.defaultCycleLength;
 
         const lastPeriod = getLastPeriod(periods);
-
-        const nextPeriodDate = getNextPeriodDate(
-            periods,
-            avgCycleLength
-        );
-
-        const daysUntilNext = getDaysUntilNextPeriod(
-            nextPeriodDate
-        );
+        const nextPeriodDate = getNextPeriodDate(periods, avgCycleLength);
+        const daysUntilNext = getDaysUntilNextPeriod(nextPeriodDate);
 
         return {
             avgPeriodLength,
@@ -131,33 +260,34 @@ export default function InsightsClient({ user }: CycleClientProps) {
         };
     }, [periods, userDefaults]);
 
-
     useEffect(() => {
+        if (initialPeriods && initialFlows && initialDefaults) return;
+
         const loadData = async () => {
             try {
-                // Fetch periods
-                const periodsRes = await fetch('/api/periods');
+                const [periodsRes, flowsRes, userRes] = await Promise.all([
+                    fetch('/api/periods'),
+                    fetch('/api/flows'),
+                    fetch('/api/user/me'),
+                ]);
+
                 if (periodsRes.ok) {
                     const periodsData = await periodsRes.json();
-                    setPeriods(periodsData.map((p: any) => ({
+                    setPeriods(periodsData.map((p: { startDate: string; endDate?: string | null }) => ({
                         ...p,
                         startDate: new Date(p.startDate),
                         endDate: p.endDate ? new Date(p.endDate) : undefined,
                     })));
                 }
 
-                // Fetch flows
-                const flowsRes = await fetch('/api/flows');
                 if (flowsRes.ok) {
                     const flowsData = await flowsRes.json();
-                    setDailyFlows(flowsData.map((f: any) => ({
+                    setDailyFlows(flowsData.map((f: { date: string; intensity: number }) => ({
                         date: new Date(f.date).toISOString().split('T')[0],
                         intensity: f.intensity,
                     })));
                 }
 
-                // Fetch user cycle defaults
-                const userRes = await fetch('/api/user/me');
                 if (userRes.ok) {
                     const userText = await userRes.text();
                     const userData = userText ? JSON.parse(userText) : null;
@@ -173,21 +303,23 @@ export default function InsightsClient({ user }: CycleClientProps) {
             }
         };
         loadData();
-    }, []);
+    }, [initialPeriods, initialFlows, initialDefaults]);
 
     useEffect(() => {
+        if (initialInsights !== undefined) {
+            setLoadingInsights(false);
+            return;
+        }
+
         let isMounted = true;
         const loadInsights = async () => {
             try {
                 const res = await fetch("/api/insights");
                 if (!res.ok) {
-                    if (isMounted)
-                        setInsights(null);
+                    if (isMounted) setInsights(null);
                 } else {
                     const data = await res.json();
-                    if (isMounted) {
-                        setInsights(data);
-                    }
+                    if (isMounted) setInsights(data);
                 }
             } catch (err) {
                 console.error("Failed to load insights", err);
@@ -199,9 +331,8 @@ export default function InsightsClient({ user }: CycleClientProps) {
 
         loadInsights();
         return () => { isMounted = false; };
-    }, []);
+    }, [initialInsights]);
 
-    // Sort periods by actual start date (most recent first) for display
     const sortedPeriods = useMemo(() => {
         return [...periods].sort((a, b) => a.startDate.getTime() - b.startDate.getTime());
     }, [periods]);
@@ -225,7 +356,7 @@ export default function InsightsClient({ user }: CycleClientProps) {
                 values.reduce((a, b) => a + b, 0) / values.length
             ),
         }));
-    }, [periods]);
+    }, [sortedPeriods]);
 
     const monthlyFlowData = useMemo(() => {
         const map = new Map<
@@ -234,7 +365,7 @@ export default function InsightsClient({ user }: CycleClientProps) {
         >();
 
         dailyFlows.forEach(f => {
-            const key = f.date.slice(0, 7); // YYYY-MM
+            const key = f.date.slice(0, 7);
 
             if (!map.has(key)) {
                 map.set(key, { light: 0, medium: 0, heavy: 0 });
@@ -279,26 +410,6 @@ export default function InsightsClient({ user }: CycleClientProps) {
         };
     }, [cycleStats, userDefaults]);
 
-    function todayKey() {
-        return new Date().toISOString().split("T")[0]; // YYYY-MM-DD
-    }
-
-
-    function getDailySuggestionCached(
-        phase: keyof typeof phaseSuggestions
-    ) {
-        const key = `daily-suggestion-${todayKey()}-${phase}`;
-
-        const cached = localStorage.getItem(key);
-        if (cached) return cached;
-
-        const suggestions = phaseSuggestions[phase];
-        const selected =
-            suggestions[Math.floor(Math.random() * suggestions.length)];
-
-        localStorage.setItem(key, selected);
-        return selected;
-    }
     function getCyclePhase(
         day: number,
         periodLength: number,
@@ -313,18 +424,13 @@ export default function InsightsClient({ user }: CycleClientProps) {
         return "luteal";
     }
 
-    function isFertileToday(
-        day: number,
-        cycleLength: number
-    ) {
+    function isFertileToday(day: number, cycleLength: number) {
         const ovulationDay = cycleLength - 14;
-
         const fertileStart = ovulationDay - 4;
         const fertileEnd = ovulationDay + 1;
 
         return day >= fertileStart && day <= fertileEnd;
     }
-
 
     const currentPhase = useMemo(() => {
         if (!insights) return "follicular";
@@ -341,69 +447,6 @@ export default function InsightsClient({ user }: CycleClientProps) {
         return getDailySuggestionCached(currentPhase);
     }, [currentPhase]);
 
-    function getCycleLengths(
-        periods: Array<{ startDate: Date }>
-    ): number[] {
-        if (periods.length < 2) return [];
-
-        const sorted = [...periods].sort(
-            (a, b) => a.startDate.getTime() - b.startDate.getTime()
-        );
-
-        const lengths: number[] = [];
-
-        for (let i = 1; i < sorted.length; i++) {
-            const prev = sorted[i - 1].startDate;
-            const curr = sorted[i].startDate;
-
-            lengths.push(
-                Math.round(
-                    (curr.getTime() - prev.getTime()) / (1000 * 60 * 60 * 24)
-                )
-            );
-        }
-
-        return lengths;
-    }
-
-    function standardDeviation(values: number[]) {
-        if (values.length === 0) return 0;
-
-        const mean =
-            values.reduce((a, b) => a + b, 0) / values.length;
-
-        const variance =
-            values.reduce((a, b) => a + (b - mean) ** 2, 0) /
-            values.length;
-
-        return Math.sqrt(variance);
-    }
-
-    function cycleRegularityScore(cycleLengths: number[]) {
-        if (cycleLengths.length < 3) {
-            return {
-                score: null,
-                label: "Not enough data",
-            };
-        }
-
-        const sd = standardDeviation(cycleLengths);
-
-        // Map SD → score
-        const score = Math.max(0, Math.min(100, 100 - sd * 10));
-
-        let label = "Irregular";
-        if (sd <= 2) label = "Very Regular";
-        else if (sd <= 4) label = "Regular";
-        else if (sd <= 7) label = "Somewhat Irregular";
-
-        return {
-            score: Math.round(score),
-            label,
-            sd: Math.round(sd * 10) / 10,
-        };
-    }
-
     const cycleRegularity = useMemo(() => {
         const lengths = getCycleLengths(periods);
         return cycleRegularityScore(lengths);
@@ -418,11 +461,10 @@ export default function InsightsClient({ user }: CycleClientProps) {
         );
     }, [currentDay, cycleStats, userDefaults]);
 
-
     function getHealthWarnings({
         avgPeriodLength,
         avgCycleLength,
-        dailyFlows,
+        dailyFlows: flows,
     }: {
         avgPeriodLength?: number;
         avgCycleLength?: number;
@@ -430,39 +472,35 @@ export default function InsightsClient({ user }: CycleClientProps) {
     }) {
         const warnings: string[] = [];
 
-        // Period length
         if (avgPeriodLength && avgPeriodLength > 8) {
             warnings.push(
-                "Your periods seem longer than usual. Tracking this over time can help spot patterns."
+                "Periods seem longer than usual. Keep tracking to spot patterns."
             );
         }
 
         if (avgPeriodLength && avgPeriodLength < 3) {
             warnings.push(
-                "Your periods seem shorter than average. Consider consulting a healthcare professional."
+                "Periods seem shorter than average. Consider consulting a doctor."
             );
         }
 
-        // Cycle length
         if (avgCycleLength) {
             if (avgCycleLength < 21) {
                 warnings.push(
-                    "Your cycle appears shorter than average. This can sometimes happen due to stress or hormonal changes."
+                    "Cycle is shorter than typical (21–35d)."
                 );
             }
             if (avgCycleLength > 35) {
                 warnings.push(
-                    "Your cycle appears longer than average. Keeping track may help understand your rhythm."
+                    "Cycle is longer than typical (21–35d)."
                 );
             }
         }
 
-        // Flow heaviness
-        const heavyDays = dailyFlows.filter(f => f.intensity === 3);
-
+        const heavyDays = flows.filter(f => f.intensity === 3);
         if (heavyDays.length >= 3) {
             warnings.push(
-                "You’ve logged several heavy flow days. Make sure to rest and stay hydrated."
+                "Several heavy flow days logged — rest and stay hydrated."
             );
         }
 
@@ -479,264 +517,446 @@ export default function InsightsClient({ user }: CycleClientProps) {
         });
     }, [cycleStats, dailyFlows, userDefaults]);
 
-    if (!cycleStats) {
-        return (
-            <div className="flex w-full max-w-5xl mx-auto flex-col gap-2 p-4 md:p-8">
+    // Visual fertility timeline positions (0..100%)
+    const fertilityVisual = useMemo(() => {
+        const cycle = Math.max(15, totalDays || 28);
+        const ovDay = Math.max(1, cycle - 14);
+        const startPct = Math.max(0, Math.min(100, ((ovDay - 4) / cycle) * 100));
+        const endPct = Math.max(0, Math.min(100, ((ovDay + 1) / cycle) * 100));
+        const todayPct = Math.max(0, Math.min(100, (currentDay / cycle) * 100));
+        return {
+            startPct,
+            widthPct: Math.max(8, endPct - startPct),
+            todayPct,
+        };
+    }, [currentDay, totalDays]);
 
-                {/* Header */}
-                <div className="relative mb-4 overflow-hidden rounded-2xl bg-primary p-8 text-white">
+    const handleAsk = async () => {
+        if (!question.trim()) return;
+        if (questionCount >= MAX_QUESTIONS) return;
 
-                    <div className="pointer-events-none absolute -top-1/2 -right-[10%] h-[200px] w-[300px] rounded-full bg-white/10"></div>
-                    <div className="pointer-events-none absolute -bottom-[30%] -left-[5%] h-[200px] w-[200px] rounded-full bg-white/10"></div>
+        setAsking(true);
+        const currentQuestion = question.trim();
+        setQuestion("");
+        try {
+            const res = await fetch("/api/ai/chat", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ question: currentQuestion, conversationHistory }),
+            });
 
-                    <div className="relative z-10">
-                        <div className="flex flex-col items-start justify-between gap-4 md:flex-row md:items-center">
-                            <div>
-                                <div className="mb-2 text-2xl md:text-3xl font-semibold">
-                                    <span className="items-center gap-2">
-                                        Knowing Yourself
-                                    </span>
-                                </div>
-                                <p className="opacity-70 text-sm flex items-center gap-1">
-                                    Add more cycle data to unlock personalized insights
-                                </p>
-                            </div>
+            const data = await res.json();
+            if (data.limitReached) {
+                setConversationHistory(prev => [
+                    ...prev,
+                    { role: 'user', content: currentQuestion },
+                    { role: 'assistant', content: "You've reached the maximum of 5 questions. Please start a new conversation." }
+                ]);
+                return;
+            }
+            const now = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
-                            <div className="text-left md:text-right">
+            setConversationHistory(prev => [
+                ...prev,
+                { role: 'user', content: currentQuestion, time: now },
+                { role: 'assistant', content: data.answer, time: now }
+            ]);
+            setQuestionCount(prev => prev + 1);
+        } catch {
+            setConversationHistory(prev => [
+                ...prev,
+                { role: 'user', content: currentQuestion },
+                { role: 'assistant', content: "Sorry, I couldn't process your question. Please try again." }
+            ]);
+        } finally {
+            setAsking(false);
+        }
+    };
 
-                                <Button onClick={() => router.push("/clarity")} className="bg-white/20 hover:bg-white/30 text-white font-medium h-10 flex items-center gap-2">
-                                    <Brain className="h-4 w-4" />
-                                    Clarity
-                                    <ChevronRightIcon className="h-4 w-4" />
-                                </Button>
-
-                            </div>
-
-                        </div>
-                    </div>
-                </div>
-                <div className=" flex flex-col bg-white/80 backdrop-blur-sm border-pink-100 rounded-2xl p-4 md:p-6 lg:col-span-5 lg:row-span-2">
-                    <div className="flex flex-col items-center justify-center h-[60svh]">
-                        <svg
-                            className="w-16 h-16 text-gray-400 mb-3"
-                            fill="none"
-                            stroke="currentColor"
-                            viewBox="0 0 24 24"
-                        >
-                            <path
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                strokeWidth={1.5}
-                                d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"
-                            />
-                        </svg>
-                        <p className="text-gray-500 text-lg">No insights available.</p>
-                        <p className='text-gray-400 text-sm text-center'>Add more data in dashboard to see personalized insights.</p>
-                    </div>
-                </div>
-            </div >
-        )
-    }
+    const handleResetChat = () => {
+        setConversationHistory([]);
+        setQuestionCount(0);
+        setQuestion("");
+    };
 
     return (
         <div className="min-h-screen">
-            <div className="flex w-full max-w-5xl mx-auto flex-col gap-2 p-4 md:p-8">
-
+            <div className="flex w-full max-w-5xl mx-auto flex-col gap-2 p-4 md:p-8 mb-24">
                 {/* Header */}
-                <div className="relative mb-4 overflow-hidden rounded-2xl bg-primary p-8 text-white">
-
-                    <div className="pointer-events-none absolute -top-1/2 -right-[10%] h-[200px] w-[300px] rounded-full bg-white/10"></div>
-                    <div className="pointer-events-none absolute -bottom-[30%] -left-[5%] h-[200px] w-[200px] rounded-full bg-white/10"></div>
+                <div className="relative mb-2 overflow-hidden rounded-2xl bg-primary p-8 text-white">
+                    <div className="pointer-events-none absolute -top-1/2 -right-[10%] h-[200px] w-[300px] rounded-full bg-white/10" />
+                    <div className="pointer-events-none absolute -bottom-[30%] -left-[5%] h-[200px] w-[200px] rounded-full bg-white/10" />
 
                     <div className="relative z-10">
                         <div className="flex flex-col items-start justify-between gap-4 md:flex-row md:items-center">
                             <div>
                                 <div className="mb-2 text-2xl md:text-3xl font-semibold">
-                                    <span className="items-center gap-2">
-                                        Knowing Yourself
-                                    </span>
+                                    {activeTab === "clarity"
+                                        ? "Terriva Assistant"
+                                        : "Knowing Yourself"}
                                 </div>
-                                <p className="opacity-70 text-sm flex items-center gap-1">
-                                    Track more cycles to make insights more accurate
+                                <p className="opacity-70 text-sm">
+                                    {activeTab === "clarity"
+                                        ? "Ask questions grounded in your tracked cycle data"
+                                        : "Track more cycles to sharpen predictions"}
                                 </p>
                             </div>
 
                             <div className="text-left md:text-right">
-
-                                <Button onClick={() => router.push("/clarity")} className="bg-white/20 hover:bg-white/30 text-white font-medium h-10 flex items-center gap-2">
-                                    <Brain className="h-4 w-4" />
-                                    Clarity
+                                <Button
+                                    onClick={() => router.push("/dashboard")}
+                                    className="bg-white/20 hover:bg-white/30 text-white font-medium h-10 flex items-center gap-2"
+                                >
+                                    Dashboard
                                     <ChevronRightIcon className="h-4 w-4" />
                                 </Button>
-
                             </div>
-
                         </div>
                     </div>
                 </div>
 
-                {loadingInsights ? (
-                    <div className=" flex flex-col bg-white/80 backdrop-blur-sm border-pink-100 rounded-2xl p-4 md:p-6 lg:col-span-5 lg:row-span-2">
-                        <div className="flex flex-col items-center justify-center h-[60svh]">
-                            <video src="/Loader.webm" className="mx-auto w-16 h-16" autoPlay loop muted />
+                {/* Combined Tabs: Insights + Clarity */}
+                <Tabs
+                    value={activeTab}
+                    onValueChange={(v) => setActiveTab(v === "clarity" ? "clarity" : "insights")}
+                    className="w-full"
+                >
+                    <TabsList className="w-full bg-white/80 backdrop-blur-sm">
+                        <TabsTrigger
+                            value="insights"
+                            className="text-gray-primary data-[state=active]:text-primary rounded-2xl flex items-center gap-1.5"
+                        >
+                            <Activity className="h-3 w-3" />
+                            Insights
+                        </TabsTrigger>
+                        <TabsTrigger
+                            value="clarity"
+                            className="text-gray-primary data-[state=active]:text-primary rounded-2xl flex items-center gap-1.5"
+                        >
+                            <Brain className="h-3 w-3" />
+                            Assistant
+                        </TabsTrigger>
+                    </TabsList>
 
-                        </div>
-                    </div>
-                ) : (
-                    <div className=" flex flex-col gap-4 grid-cols-1 lg:grid lg:grid-cols-12">
-                        <div className="bg-white/80 backdrop-blur-sm border-pink-100 rounded-2xl p-4 md:p-6 lg:col-span-5 lg:row-span-2">
-                            <h3 className="font-semibold text-gray-500">Cycle Overview</h3>
+                    <TabsContents>
+                        {/* TAB 1: INSIGHTS */}
+                        <TabsContent value="insights">
                             {loadingInsights ? (
-                                <div className="flex flex-col items-center justify-center h-48">
-                                    <video src="/Loader.webm" className="mx-auto w-16 h-16" autoPlay loop muted />
+                                <div className="flex flex-col bg-white/80 backdrop-blur-sm border-pink-100 rounded-2xl p-4 md:p-6">
+                                    <div className="flex flex-col items-center justify-center h-[60svh]">
+                                        <video src="/Loader.webm" className="mx-auto w-16 h-16" autoPlay loop muted />
+                                    </div>
                                 </div>
                             ) : (
+                                <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+                                    <div className="bg-white/80 backdrop-blur-sm border border-pink-100 rounded-2xl p-4 md:p-6 lg:col-span-5 h-full flex flex-col gap-3">
+                                        <div className="flex items-center justify-between">
+                                            <h3 className="font-semibold text-gray-500">Overview</h3>
+                                            <InfoTooltip
+                                                label="Disclaimer"
+                                                text="These insights and predictions are informational only and do not constitute medical advice. Consult a healthcare professional for medical concerns."
+                                                placement="bottom"
+                                            />
+                                        </div>
 
-                                <AnimatedCircularProgressBar
-                                    currentDay={currentDay}
-                                    periodLength={insights?.avgPeriodLength || userDefaults.defaultPeriodLength}
-                                    cycleLength={totalDays}
-                                />
+                                        <AnimatedCircularProgressBar
+                                            currentDay={currentDay}
+                                            periodLength={insights?.avgPeriodLength || userDefaults.defaultPeriodLength}
+                                            cycleLength={totalDays}
+                                        />
+
+                                        <div className="space-y-3 mt-auto">
+                                            {/* Health Notice or Daily Tip */}
+                                            {healthWarnings.length > 0 ? (
+                                                <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
+                                                    <p className="text-xs uppercase tracking-wide text-amber-600 mb-1 font-semibold">
+                                                        Health Notice
+                                                    </p>
+                                                    <ul className="list-disc list-inside text-[12px] text-amber-700 space-y-1">
+                                                        {healthWarnings.map((warning, idx) => (
+                                                            <li key={idx}>{warning}</li>
+                                                        ))}
+                                                    </ul>
+                                                </div>
+                                            ) : (
+                                                <div className="rounded-xl border border-pink-200 bg-pink-50 px-4 py-3 transition-all">
+                                                    <p className="text-xs uppercase tracking-wide text-pink-500 mb-1 font-semibold">
+                                                        Today&apos;s Fact
+                                                    </p>
+                                                    <p className="text-[12px] text-pink-700 leading-relaxed">
+                                                        {dailySuggestion}
+                                                    </p>
+                                                </div>
+                                            )}
+
+                                            {/* Graphical Pro Metrics */}
+                                            <div className="relative p-4 bg-linear-to-r from-pink-50 to-purple-50 rounded-xl border-2 border-pink-100 space-y-3">
+                                                <div className="grid grid-cols-2 gap-2">
+                                                    <div className="p-2.5 rounded-xl bg-white/70 border border-pink-100">
+                                                        <p className="text-[11px] uppercase text-gray-400 font-bold">Last Period</p>
+                                                        <p className="font-semibold text-base text-gray-700">
+                                                            {formatDate(cycleStats.lastPeriod?.startDate) || "No data"}
+                                                        </p>
+                                                    </div>
+                                                    <div className="p-2.5 rounded-xl bg-white/70 border border-pink-100">
+                                                        <p className="text-[11px] uppercase text-gray-400 font-bold">
+                                                            Next Period
+                                                        </p>
+                                                        <p className="font-semibold text-base text-gray-700">
+                                                            {(() => {
+                                                                const days = cycleStats.daysUntilNext;
+                                                                if (days === null) return "No data";
+                                                                if (days < 1) return "Soon";
+                                                                if (days === 1) return "In 1 day";
+                                                                return `In ${days} days`;
+                                                            })()}
+                                                        </p>
+                                                    </div>
+                                                    <div className="p-2.5 rounded-xl bg-white/70 border border-pink-100">
+                                                        <p className="text-[11px] uppercase text-gray-400 font-bold">Avg. Period</p>
+                                                        <p className="font-semibold text-base text-gray-700">
+                                                            {cycleStats.avgPeriodLength ? `${cycleStats.avgPeriodLength} Days` : "No data"}
+                                                        </p>
+                                                    </div>
+                                                    <div className="p-2.5 rounded-xl bg-white/70 border border-pink-100">
+                                                        <p className="text-[11px] uppercase text-gray-400 font-bold">Avg. Cycle</p>
+                                                        <p className="font-semibold text-base text-gray-700">
+                                                            {cycleStats.avgCycleLength ? `${cycleStats.avgCycleLength} Days` : "No data"}
+                                                        </p>
+                                                    </div>
+                                                </div>
+
+                                                {/* Graphical Fertility Window Bar */}
+                                                <div className="p-3 rounded-xl bg-white/80 border border-pink-100 space-y-2">
+                                                    <div className="flex items-center justify-between">
+                                                        <div className="flex items-center gap-1.5">
+                                                            <span className="text-xs uppercase text-gray-primary font-semibold">
+                                                                Fertility
+                                                            </span>
+                                                            <InfoTooltip
+                                                                label="Fertility Window"
+                                                                text="Estimated from 4 days before to 1 day after ovulation (cycle length − 14). Green marks the fertile window; the dot shows today."
+                                                                align="left"
+                                                            />
+                                                        </div>
+                                                        <span
+                                                            className={`text-xs font-semibold px-2.5 py-0.5 rounded-full ${isFertile === null
+                                                                    ? "bg-gray-100 text-gray-500"
+                                                                    : isFertile
+                                                                        ? "bg-green-100 text-green-700 border border-green-200"
+                                                                        : "bg-red-100 text-red-700 border border-red-200"
+                                                                }`}
+                                                        >
+                                                            {isFertile === null ? "No data" : isFertile ? "High 🌱" : "Low"}
+                                                        </span>
+                                                    </div>
+
+                                                    <div className="relative h-2.5 w-full rounded-full bg-gray-100 overflow-visible">
+                                                        <div
+                                                            className="absolute top-0 h-full rounded-full bg-emerald-400"
+                                                            style={{
+                                                                left: `${fertilityVisual.startPct}%`,
+                                                                width: `${fertilityVisual.widthPct}%`,
+                                                            }}
+                                                        />
+                                                        <div
+                                                            className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 h-3 w-3 rounded-full bg-primary ring-2 ring-white shadow"
+                                                            style={{ left: `${fertilityVisual.todayPct}%` }}
+                                                            title={`Day ${currentDay}`}
+                                                        />
+                                                    </div>
+                                                </div>
+
+                                                {/* Graphical Cycle Regularity Gauge */}
+                                                <div className="p-3 rounded-xl bg-white/80 border border-pink-200 space-y-2">
+                                                    <div className="flex items-center justify-between">
+                                                        <div className="flex items-center gap-1.5">
+                                                            <span className="text-xs uppercase text-gray-primary font-semibold">
+                                                                Regularity
+                                                            </span>
+                                                            <InfoTooltip
+                                                                label="Cycle Regularity"
+                                                                text="Calculated from variation (standard deviation) across at least 3 completed cycles. Higher % means more consistent cycle lengths."
+                                                                align="left"
+                                                            />
+                                                        </div>
+                                                        <span className="text-xs font-semibold text-pink-600">
+                                                            {cycleRegularity.score === null
+                                                                ? cycleRegularity.label
+                                                                : `${cycleRegularity.score}% · ${cycleRegularity.label}`}
+                                                        </span>
+                                                    </div>
+
+                                                    <div className="h-2.5 w-full rounded-full bg-pink-100 overflow-hidden">
+                                                        <div
+                                                            className={`h-full rounded-full transition-all duration-500 ${cycleRegularity.score === null
+                                                                    ? "bg-pink-200 w-0"
+                                                                    : cycleRegularity.score >= 75
+                                                                        ? "bg-emerald-500"
+                                                                        : cycleRegularity.score >= 50
+                                                                            ? "bg-pink-500"
+                                                                            : "bg-amber-500"
+                                                                }`}
+                                                            style={{
+                                                                width: `${cycleRegularity.score ?? 0}%`,
+                                                            }}
+                                                        />
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div className="bg-white/80 backdrop-blur-sm border border-pink-100 rounded-2xl p-4 md:p-6 lg:col-span-7 h-full flex flex-col">
+                                        <h3 className="font-semibold text-gray-500 mb-3">Flow Intensity</h3>
+                                        <FlowChart data={monthlyFlowData} />
+                                    </div>
+
+                                    <div className="bg-white/80 backdrop-blur-sm border border-pink-100 rounded-2xl p-4 md:p-6 lg:col-span-12">
+                                        <h3 className="font-semibold text-gray-500 mb-3">Period Length</h3>
+                                        <LineChart data={monthlyPeriodData} />
+                                    </div>
+                                </div>
                             )}
+                        </TabsContent>
 
-                            {/* Health Warnings or Daily Suggestion */}
-
-                            {healthWarnings.length > 0 ? (
-                                <div className="mb-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
-                                    <p className="text-sm uppercase tracking-wide text-amber-600 mb-1 font-semibold">
-                                        Health Notice
-                                    </p>
-
-                                    <ul className="list-disc list-inside text-[12px] text-amber-700 space-y-1">
-                                        {healthWarnings.map((warning, idx) => (
-                                            <li key={idx}>{warning}</li>
-                                        ))}
-                                    </ul>
+                        {/* TAB 2: CLARITY AI */}
+                        <TabsContent value="clarity">
+                            {!insights ? (
+                                <div className="flex flex-col bg-white/80 backdrop-blur-sm border border-pink-100 rounded-2xl p-4 md:p-6">
+                                    <div className="flex flex-col items-center justify-center h-[45svh]">
+                                        <Brain className="h-12 w-12 text-pink-500 mb-4" />
+                                        <p className="text-gray-500 text-lg">No cycle data yet.</p>
+                                        <p className="text-gray-400 text-sm text-center mt-1 mb-4">
+                                            Log your periods in Dashboard to unlock Terriva Assistant.
+                                        </p>
+                                        <Button
+                                            onClick={() => router.push("/dashboard")}
+                                            className="bg-primary text-white"
+                                        >
+                                            Go to Dashboard
+                                        </Button>
+                                    </div>
                                 </div>
                             ) : (
-                                <div className="mb-3 rounded-xl border border-pink-200 bg-pink-50 px-4 py-3 transition-all">
-                                    <p className="text-sm uppercase tracking-wide text-pink-500 mb-1 font-semibold">
-                                        Did you know?
-                                    </p>
-
-                                    <p className="text-[12px] text-pink-700 leading-relaxed">
-                                        {dailySuggestion}
-                                    </p>
-                                </div>)}
-
-
-                            {/* Bottom Section: Data-Driven Insights */}
-
-                            <div className="relative p-4 bg-linear-to-r from-pink-50 to-purple-50 rounded-xl border-2 border-pink-100 hover:shadow-md transition-all group ">
-                                <div className="flex items-center gap-2 mb-1">
-                                    <span className="text-sm font-bold text-pink-700">Pro Metrics</span>
-                                </div>
-                                <div className="grid grid-cols-2 mb-4">
-
-                                    <div className=" p-3 rounded-xl">
-                                        <p className="text-xs uppercase text-gray-400 font-bold">Last Period on</p>
-                                        <p className="font-semibold text-xl text-gray-700">{formatDate(cycleStats.lastPeriod?.startDate) || "--"}</p>
-                                    </div>
-                                    <div className=" p-3 rounded-xl">
-                                        <p className="text-xs uppercase text-gray-400 font-bold">{(() => {
-                                            const days = cycleStats.daysUntilNext;
-                                            if (days === null) return "--";
-                                            if (days < 1) return "Next Period";
-                                            return "Next Period in";
-                                        })()}</p>
-                                        <p className="font-semibold text-xl text-gray-700">
-                                            {(() => {
-                                                const days = cycleStats.daysUntilNext;
-                                                if (days === null) return "--";
-                                                if (days < 1) return "May start soon";
-                                                if (days === 1) return "1 day";
-                                                return `${days} days`;
-                                            })()}
-                                        </p>
-                                    </div>
-                                    <div className=" p-3 rounded-xl">
-                                        <p className="text-xs uppercase text-gray-400 font-bold">Avg. Period Length</p>
-                                        <p className="font-semibold text-xl text-gray-700">{cycleStats.avgPeriodLength || "--"} Days</p>
-                                    </div>
-                                    <div className=" p-3 rounded-xl">
-                                        <p className="text-xs uppercase text-gray-400 font-bold">Avg. Cycle Length</p>
-                                        <p className="font-semibold text-xl text-gray-700">{cycleStats.avgCycleLength || "--"} Days</p>
-                                    </div>
-
-                                </div>
-
-                                <div className="p-3 rounded-xl bg-green-50 border border-green-200">
-                                    <p className="text-sm uppercase text-gray-primary font-semibold">
-                                        Fertility Status
-                                    </p>
-
-                                    {isFertile === null ? (
-                                        <p className="text-sm text-gray-500 mt-1">
-                                            Track more cycles to calculate
-                                        </p>
-                                    ) : isFertile ? (
-                                        <p className="font-semibold text-green-600 mt-1">
-                                            High fertility window 🌱
-                                        </p>
-                                    ) : (
-                                        <p className="font-semibold text-gray-600 mt-1">
-                                            Low fertility today
-                                        </p>
+                                <div className="flex-1 space-y-4">
+                                    {conversationHistory.length > 0 && (
+                                        <div className="space-y-3">
+                                            {conversationHistory.map((msg, idx) => (
+                                                <motion.div
+                                                    key={idx}
+                                                    initial={{ opacity: 0, y: 10 }}
+                                                    animate={{ opacity: 1, y: 0 }}
+                                                    transition={{ duration: 0.2 }}
+                                                >
+                                                    <Card
+                                                        className={`rounded-2xl border max-w-[85%] ${msg.role === "user"
+                                                                ? "ml-auto bg-primary/15 border-primary/30 shadow-sm"
+                                                                : "mr-auto bg-white/80 border-gray-200 shadow"
+                                                            }`}
+                                                    >
+                                                        <CardContent className="p-4 md:p-6">
+                                                            <p className="text-xs font-semibold text-muted-foreground mb-1">
+                                                                {msg.role === 'user' ? 'You' : 'Terriva'} • {msg.time}
+                                                            </p>
+                                                            <div
+                                                                className={`prose prose-sm max-w-none ${msg.role === "user" ? "text-primary" : "text-gray-800"
+                                                                    }`}
+                                                            >
+                                                                <ReactMarkdown
+                                                                    components={{
+                                                                        p: ({ ...props }) => <p className="my-1" {...props} />,
+                                                                        ul: ({ ...props }) => <ul className="list-disc pl-4 my-1" {...props} />,
+                                                                        ol: ({ ...props }) => <ol className="list-decimal pl-4 my-1" {...props} />,
+                                                                        li: ({ ...props }) => <li className="my-0" {...props} />,
+                                                                    }}
+                                                                >
+                                                                    {msg.content}
+                                                                </ReactMarkdown>
+                                                            </div>
+                                                        </CardContent>
+                                                    </Card>
+                                                </motion.div>
+                                            ))}
+                                            <div ref={bottomRef} />
+                                        </div>
                                     )}
-                                </div>
 
-
-                                <div className="p-3 rounded-xl bg-pink-50 border border-pink-200 mt-2">
-                                    <p className="text-sm uppercase text-gray-primary font-semibold">
-                                        Cycle Regularity
-                                    </p>
-
-                                    {cycleRegularity.score === null ? (
-                                        <p className="text-sm text-gray-500 mt-1">
-                                            Track more cycles to calculate
-                                        </p>
-                                    ) : (
-                                        <p className="font-semibold text-lg text-pink-600 mt-1">
-                                            {cycleRegularity.score}% · {cycleRegularity.label}
-                                        </p>
+                                    {asking && (
+                                        <motion.div
+                                            initial={{ opacity: 0 }}
+                                            animate={{ opacity: 1 }}
+                                            className="mr-auto bg-white/80 border border-gray-200 rounded-2xl px-4 py-3 w-fit shadow"
+                                        >
+                                            <p className="text-sm text-gray-700">
+                                                Terriva is typing<span className="animate-pulse">...</span>
+                                            </p>
+                                        </motion.div>
                                     )}
-                                </div>
-                                <div className="p-3 rounded-xl bg-pink-50 border border-pink-200 mt-2">
-                                    <p className="text-sm uppercase text-red-600 font-semibold">
-                                        Disclaimer
-                                    </p>
-                                    <p className="text-sm font-semibold text-pink-700 mt-2 ">
-                                        These insights are informational only, not medical advice.
-                                    </p>
-                                </div>
 
-                            </div>
-                        </div>
-                        <div className="bg-white/80 backdrop-blur-sm border-pink-100 rounded-2xl p-4 md:p-6 lg:col-span-7 lg:row-span-1">
-                            <h3 className="font-semibold text-gray-500 mb-4">Average Periods Length </h3>
+                                    <Card className="bg-white/80 border-pink-100 backdrop-blur-xl rounded-2xl h-fit">
+                                        <CardContent className="p-5 md:p-6 space-y-3">
+                                            <div className="flex items-center justify-between">
+                                                <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                                                    <span>Questions: {questionCount}/{MAX_QUESTIONS}</span>
+                                                    {questionCount >= MAX_QUESTIONS && (
+                                                        <AlertCircle className="h-4 w-4 text-amber-500" />
+                                                    )}
+                                                </div>
+                                                <div className="flex items-center gap-2">
+                                                    {conversationHistory.length > 0 && (
+                                                        <Button
+                                                            onClick={handleResetChat}
+                                                            variant="ghost"
+                                                            className="text-red-500 hover:bg-red-50 flex items-center gap-1.5 h-8"
+                                                            size="sm"
+                                                        >
+                                                            <RotateCcw className="h-3 w-3" />
+                                                            New Chat
+                                                        </Button>
+                                                    )}
+                                                    <InfoTooltip
+                                                        label="Disclaimer"
+                                                        text="Clarity responses are informational only and not medical advice. Consult a doctor for persistent or severe symptoms."
+                                                    />
+                                                </div>
+                                            </div>
 
-                            {loadingInsights ? (
-                                <div className="flex flex-col items-center justify-center h-48">
-                                    <video src="/Loader.webm" className="mx-auto w-16 h-16" autoPlay loop muted />
+                                            <div className="flex flex-col sm:flex-row gap-3 bg-white/70 p-3 rounded-xl border border-gray-200">
+                                                <Input
+                                                    placeholder="Ask anything to Terriva..."
+                                                    value={question}
+                                                    disabled={asking || questionCount >= MAX_QUESTIONS}
+                                                    onChange={(e) => setQuestion(e.target.value)}
+                                                    onKeyDown={(e) => e.key === "Enter" && handleAsk()}
+                                                    className="h-12 bg-transparent border-none shadow-none focus-visible:ring-0"
+                                                />
+
+                                                <Button
+                                                    onClick={handleAsk}
+                                                    disabled={asking || questionCount >= MAX_QUESTIONS}
+                                                    className="h-12 px-8 bg-primary text-white flex items-center gap-2 rounded-md cursor-pointer"
+                                                >
+                                                    <Brain className="h-4 w-4" />
+                                                    {asking ? "Thinking..." : "Ask"}
+                                                </Button>
+                                            </div>
+
+                                            {questionCount >= MAX_QUESTIONS && (
+                                                <div className="p-3 rounded-xl bg-amber-50 border border-amber-200">
+                                                    <p className="text-xs text-amber-800">
+                                                        Limit of 5 questions reached. Click New Chat to continue.
+                                                    </p>
+                                                </div>
+                                            )}
+                                        </CardContent>
+                                    </Card>
                                 </div>
-                            ) : (
-                                <LineChart data={monthlyPeriodData} />
                             )}
-                        </div>
-                        <div className="bg-white/80 backdrop-blur-sm border-pink-100 rounded-2xl p-4 md:p-6 lg:col-span-7 lg:row-span-1">
-                            <h3 className="font-semibold text-gray-500 mb-4">Flow Intensity</h3>
-
-                            {loadingInsights ? (
-                                <div className="flex flex-col items-center justify-center h-48">
-                                    <video src="/Loader.webm" className="mx-auto w-16 h-16" autoPlay loop muted />
-                                </div>
-                            ) : (
-                                <FlowChart data={monthlyFlowData} />
-                            )}
-                        </div>
-                    </div>
-                )}
+                        </TabsContent>
+                    </TabsContents>
+                </Tabs>
             </div>
-        </div >
+        </div>
     );
 }

@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma"
 import { getServerSession } from "next-auth"
 import { authOptions } from "@/lib/auth"
 import { calculateInsights } from "@/lib/cycleInsights"
+import { revalidateUserData } from "@/lib/userData"
 
 export async function DELETE(
   req: Request,
@@ -73,6 +74,8 @@ export async function DELETE(
       });
     }
 
+
+    revalidateUserData(session.user.id)
 
     return NextResponse.json({ success: true })
   } catch (error) {

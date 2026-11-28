@@ -12,9 +12,11 @@ import { ChevronRightIcon, Brain, RotateCcw, AlertCircle } from "lucide-react"
 import { motion } from "framer-motion"
 import { useRouter } from "next/navigation"
 import { Session } from "next-auth"
+import type { SerializedCycleInsight } from "@/lib/userData"
 
 type ClarityClientProps = {
     user: Session["user"];
+    initialInsights?: SerializedCycleInsight;
 };
 
 type Message = {
@@ -25,11 +27,13 @@ type Message = {
 
 const MAX_QUESTIONS = 5;
 
-export default function ClarityPage({ user }: ClarityClientProps) {
+export default function ClarityPage({ user, initialInsights }: ClarityClientProps) {
     const [question, setQuestion] = useState("")
     const [loading, setLoading] = useState(false)
-    const [insights, setInsights] = useState<any>(null);
-    const [loadingInsights, setLoadingInsights] = useState(true);
+    const [insights, setInsights] = useState<any>(initialInsights ?? null);
+    const [loadingInsights, setLoadingInsights] = useState(
+        initialInsights === undefined
+    );
     const [conversationHistory, setConversationHistory] = useState<Message[]>([]);
     const [questionCount, setQuestionCount] = useState(0);
 
@@ -43,6 +47,11 @@ export default function ClarityPage({ user }: ClarityClientProps) {
 
 
     useEffect(() => {
+        if (initialInsights !== undefined) {
+            setLoadingInsights(false);
+            return;
+        }
+
         let isMounted = true;
         const loadInsights = async () => {
             try {
@@ -66,7 +75,7 @@ export default function ClarityPage({ user }: ClarityClientProps) {
 
         loadInsights();
         return () => { isMounted = false; };
-    }, []);
+    }, [initialInsights]);
 
     const handleAsk = async () => {
         if (!question.trim()) return

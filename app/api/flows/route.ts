@@ -1,32 +1,35 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse, after } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { embedDailyFlow } from "@/lib/embeddings"
+import { embedDailyFlow } from "@/lib/embeddings";
 import { hashEmail } from "@/lib/crypto";
+import { getCachedFlows, revalidateUserData } from "@/lib/userData";
+
+async function resolveUserId(session: { user?: { id?: string; email?: string | null } }) {
+  if (session.user?.id) return session.user.id;
+  if (!session.user?.email) return null;
+  const user = await prisma.user.findUnique({
+    where: { emailHash: hashEmail(session.user.email) },
+    select: { id: true },
+  });
+  return user?.id ?? null;
+}
 
 // GET all flows for current user
-export async function GET(req: NextRequest) {
+export async function GET() {
   try {
     const session = await getServerSession(authOptions);
     if (!session?.user?.email) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const user = await prisma.user.findUnique({
-      where: { emailHash: hashEmail(session.user.email!),
- },
-    });
-
-    if (!user) {
+    const userId = await resolveUserId(session);
+    if (!userId) {
       return NextResponse.json({ error: "User not found" }, { status: 404 });
     }
 
-    const flows = await prisma.dailyFlow.findMany({
-      where: { userId: user.id },
-      orderBy: { date: 'desc' },
-    });
-
+    const flows = await getCachedFlows(userId);
     return NextResponse.json(flows);
   } catch (error) {
     console.error("Error fetching flows:", error);
@@ -42,11 +45,8 @@ export async function DELETE(req: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const user = await prisma.user.findUnique({
-      where: { emailHash: hashEmail(session.user.email!) },
-    });
-
-    if (!user) {
+    const userId = await resolveUserId(session);
+    if (!userId) {
       return NextResponse.json({ error: "User not found" }, { status: 404 });
     }
 
@@ -55,12 +55,13 @@ export async function DELETE(req: NextRequest) {
     await prisma.dailyFlow.delete({
       where: {
         userId_date: {
-          userId: user.id,
+          userId,
           date: new Date(date),
         },
       },
     });
 
+    revalidateUserData(userId);
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error("Error deleting flow:", error);
@@ -76,12 +77,8 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const user = await prisma.user.findUnique({
-      where: { emailHash: hashEmail(session.user.email!),
- },
-    });
-
-    if (!user) {
+    const userId = await resolveUserId(session);
+    if (!userId) {
       return NextResponse.json({ error: "User not found" }, { status: 404 });
     }
 
@@ -90,7 +87,7 @@ export async function POST(req: NextRequest) {
     const flow = await prisma.dailyFlow.upsert({
       where: {
         userId_date: {
-          userId: user.id,
+          userId,
           date: new Date(date),
         },
       },
@@ -98,15 +95,22 @@ export async function POST(req: NextRequest) {
         intensity,
       },
       create: {
-        userId: user.id,
+        userId,
         date: new Date(date),
         intensity,
       },
     });
 
-    // Embed the flow data for semantic search
-    await embedDailyFlow(flow);
+    // Embed in the background so saving returns immediately
+    after(async () => {
+      try {
+        await embedDailyFlow(flow);
+      } catch (err) {
+        console.error("Background flow embedding failed:", err);
+      }
+    });
 
+    revalidateUserData(userId);
     return NextResponse.json(flow);
   } catch (error) {
     console.error("Error saving flow:", error);

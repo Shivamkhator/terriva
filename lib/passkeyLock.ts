@@ -4,7 +4,7 @@ export interface LockState {
   userId?: string // Track which user unlocked
 }
 
-const LOCK_DURATION = 5 * 60 * 1000 // 5 minutes
+const LOCK_DURATION = 4 * 60 * 60 * 1000 // 4 hours
 const STORAGE_KEY = 'passkey_lock_state'
 
 export function getLockState(): LockState | null {
@@ -43,6 +43,7 @@ export function clearLockState() {
   
   try {
     localStorage.removeItem(STORAGE_KEY)
+    fetch('/api/passkey/lock', { method: 'POST', keepalive: true }).catch(() => {})
   } catch (error) {
     console.error('Failed to clear lock state:', error)
   }

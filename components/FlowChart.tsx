@@ -34,7 +34,7 @@ export default function FlowChart({ data }: Props) {
 
   if (data.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center h-[40svh]">
+      <div className="flex flex-col items-center justify-center flex-1 min-h-[260px]">
         <svg
           className="w-12 h-12 text-gray-400 mb-3"
           fill="none"
@@ -157,7 +157,7 @@ const options: ChartOptions<'bar'> = {
 
 
   return (
-      <div className="relative h-[40svh]">
+      <div className="relative flex-1 min-h-[260px] w-full">
         <Bar data={chartData} options={options} />
       </div>
   );

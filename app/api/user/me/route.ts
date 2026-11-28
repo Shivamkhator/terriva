@@ -4,6 +4,10 @@ import { NextResponse } from "next/server";
 import { authOptions } from "@/lib/auth";
 import { hashEmail } from "@/lib/crypto";
 import { calculateInsights } from "@/lib/cycleInsights";
+import {
+  getCachedUserPreferences,
+  revalidateUserData,
+} from "@/lib/userData";
 
 export async function GET() {
   try {
@@ -12,16 +16,16 @@ export async function GET() {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const user = await prisma.user.findUnique({
-      where: session.user.id
-        ? { id: session.user.id }
-        : { emailHash: hashEmail(session.user.email) },
-      select: {
-        emailNotifications: true,
-        defaultCycleLength: true,
-        defaultPeriodLength: true,
-      },
-    });
+    const user = session.user.id
+      ? await getCachedUserPreferences(session.user.id)
+      : await prisma.user.findUnique({
+          where: { emailHash: hashEmail(session.user.email) },
+          select: {
+            emailNotifications: true,
+            defaultCycleLength: true,
+            defaultPeriodLength: true,
+          },
+        });
 
     if (!user) {
       return NextResponse.json({ error: "User not found" }, { status: 404 });
@@ -113,6 +117,8 @@ export async function PATCH(req: Request) {
         },
       });
     }
+
+    revalidateUserData(updatedUser.id);
 
     return NextResponse.json({
       emailNotifications: updatedUser.emailNotifications,

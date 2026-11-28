@@ -4,6 +4,7 @@ import { authOptions } from "@/lib/auth";
 import { verifyAuthenticationResponse } from "@simplewebauthn/server";
 import { prisma } from "@/lib/prisma";
 import { rpID, origin } from "@/lib/webauthn";
+import { setPasskeyUnlockCookie } from "@/lib/passkeyCookie";
 
 export async function POST(req: Request) {
   try {
@@ -41,11 +42,14 @@ export async function POST(req: Request) {
 
       await prisma.passkeyChallenge.delete({ where: { userId: session.user.id } });
 
-      return NextResponse.json({ success: true });
+      const res = NextResponse.json({ success: true });
+      setPasskeyUnlockCookie(res, session.user.id);
+      return res;
     }
 
     return NextResponse.json({ error: "Invalid signature" }, { status: 400 });
-  } catch (error: any) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : "Failed to verify";
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }

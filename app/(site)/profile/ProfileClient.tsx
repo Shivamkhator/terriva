@@ -1,26 +1,38 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { Session } from "next-auth";
 import { signOut } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { Blobatar } from "@blobatar/react";
 import { toast } from "sonner";
 import {
+  AlertTriangle,
   CalendarDays,
   ChevronRightIcon,
   Droplets,
+  Lock,
   LogOut,
   Minus,
   Plus,
   RotateCcw,
   Save,
+  ShieldCheck,
   Sparkles,
+  Unlock,
   User as UserIcon,
 } from "lucide-react";
 import { clearLockState } from "@/lib/passkeyLock";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
+import { InfoTooltip } from "@/components/ui/info-tooltip";
+import type { SerializedCycleInsight } from "@/lib/userData";
 
 type ProfileClientProps = {
   user: Session["user"];
@@ -29,15 +41,59 @@ type ProfileClientProps = {
     defaultCycleLength: number;
     defaultPeriodLength: number;
   };
+  initialInsights?: SerializedCycleInsight;
+  passkeyCount?: number;
 };
 
 const CYCLE_PRESETS = [26, 28, 30, 32, 35];
 const PERIOD_PRESETS = [3, 4, 5, 6, 7];
 const AVATAR_TRAITS = { shape: [0.1, 0.35] };
 
+// Worldwide clinical norms (ACOG)
+const SAFE_CYCLE_MIN = 21;
+const SAFE_CYCLE_MAX = 35;
+const SAFE_PERIOD_MIN = 2;
+const SAFE_PERIOD_MAX = 7;
+
+const EMAIL_LOCK_COOKIE = "terriva_email_lock";
+
+function readEmailLockCookie(): boolean {
+  if (typeof document === "undefined") return false;
+  return document.cookie
+    .split(";")
+    .some((part) => part.trim() === `${EMAIL_LOCK_COOKIE}=1`);
+}
+
+function writeEmailLockCookie(locked: boolean) {
+  if (typeof document === "undefined") return;
+  if (locked) {
+    document.cookie = `${EMAIL_LOCK_COOKIE}=1; path=/; max-age=31536000; SameSite=Lax`;
+  } else {
+    document.cookie = `${EMAIL_LOCK_COOKIE}=; path=/; max-age=0; SameSite=Lax`;
+  }
+  window.dispatchEvent(new Event("terriva-email-lock-change"));
+}
+
+const subscribeEmailLock = (callback: () => void) => {
+  if (typeof window === "undefined") return () => { };
+  window.addEventListener("terriva-email-lock-change", callback);
+  return () => window.removeEventListener("terriva-email-lock-change", callback);
+};
+
+function formatDate(dateStr?: string | null) {
+  if (!dateStr) return "No data";
+  return new Date(dateStr).toLocaleDateString("en-GB", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+}
+
 export default function ProfileClient({
   user,
   initialPreferences,
+  initialInsights,
+  passkeyCount = 0,
 }: ProfileClientProps) {
   const router = useRouter();
 
@@ -45,6 +101,12 @@ export default function ProfileClient({
     initialPreferences?.emailNotifications ?? false,
   );
   const [savingEmailPref, setSavingEmailPref] = React.useState(false);
+
+  const emailLocked = useSyncExternalStore(
+    subscribeEmailLock,
+    readEmailLockCookie,
+    () => false,
+  );
 
   const [loadingProfile, setLoadingProfile] = useState(!initialPreferences);
   const [cycleLength, setCycleLength] = useState(
@@ -60,6 +122,7 @@ export default function ProfileClient({
     initialPreferences?.defaultPeriodLength ?? 5,
   );
   const [savingCycleDefaults, setSavingCycleDefaults] = useState(false);
+  const autosaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const avatarSeed = user?.email || user?.id || "terriva-user";
 
@@ -98,38 +161,87 @@ export default function ProfileClient({
   const hasCycleChanges =
     cycleLength !== savedCycleLength || periodLength !== savedPeriodLength;
 
-  const estimatedOvulationDay = Math.max(1, cycleLength - 14);
+  const isCycleOutOfRange =
+    cycleLength < SAFE_CYCLE_MIN || cycleLength > SAFE_CYCLE_MAX;
+  const isPeriodOutOfRange =
+    periodLength < SAFE_PERIOD_MIN || periodLength > SAFE_PERIOD_MAX;
+  const isOutOfSafeRange = isCycleOutOfRange || isPeriodOutOfRange;
 
-  const handleSaveCycleDefaults = async () => {
-    setSavingCycleDefaults(true);
-    try {
-      const res = await fetch("/api/user/me", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          defaultCycleLength: cycleLength,
-          defaultPeriodLength: periodLength,
-        }),
-      });
+  const activeCycleBase = initialInsights?.avgCycleLength ?? cycleLength;
+  const estOvulationDay = Math.max(1, activeCycleBase - 14);
+  const fertileStartDay = Math.max(1, estOvulationDay - 4);
+  const fertileEndDay = estOvulationDay + 1;
 
-      if (!res.ok) {
-        const err = await res.json().catch(() => null);
-        toast.error(err?.error || "Failed to save cycle details");
-        return;
+  const rangeWarningTitle =
+    isCycleOutOfRange && isPeriodOutOfRange
+      ? "Cycle (21–35d) & period (2–7d) outside typical range"
+      : isCycleOutOfRange
+        ? "Cycle length outside typical range (21–35 days)"
+        : "Period length outside typical range (2–7 days)";
+
+  const saveCycleDefaults = useCallback(
+    async (nextCycle: number, nextPeriod: number) => {
+      setSavingCycleDefaults(true);
+      try {
+        const res = await fetch("/api/user/me", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            defaultCycleLength: nextCycle,
+            defaultPeriodLength: nextPeriod,
+          }),
+        });
+
+        if (!res.ok) {
+          const err = await res.json().catch(() => null);
+          toast.error(err?.error || "Failed to save preferences");
+          return;
+        }
+
+        const data = await res.json();
+        setSavedCycleLength(data.defaultCycleLength);
+        setSavedPeriodLength(data.defaultPeriodLength);
+        toast.success("Preferences auto-saved");
+      } catch (error) {
+        console.error("Error saving cycle defaults:", error);
+        toast.error("Something went wrong saving preferences");
+      } finally {
+        setSavingCycleDefaults(false);
       }
+    },
+    [],
+  );
 
-      const data = await res.json();
-      setCycleLength(data.defaultCycleLength);
-      setPeriodLength(data.defaultPeriodLength);
-      setSavedCycleLength(data.defaultCycleLength);
-      setSavedPeriodLength(data.defaultPeriodLength);
-      toast.success("Cycle date details updated");
-    } catch (error) {
-      console.error("Error saving cycle defaults:", error);
-      toast.error("Something went wrong saving preferences");
-    } finally {
-      setSavingCycleDefaults(false);
+  // 1-second debounced autosave when cycle or period length changes
+  useEffect(() => {
+    if (loadingProfile || !hasCycleChanges) return;
+
+    if (autosaveTimerRef.current) {
+      clearTimeout(autosaveTimerRef.current);
     }
+
+    autosaveTimerRef.current = setTimeout(() => {
+      saveCycleDefaults(cycleLength, periodLength);
+    }, 1000);
+
+    return () => {
+      if (autosaveTimerRef.current) {
+        clearTimeout(autosaveTimerRef.current);
+      }
+    };
+  }, [
+    cycleLength,
+    periodLength,
+    hasCycleChanges,
+    loadingProfile,
+    saveCycleDefaults,
+  ]);
+
+  const handleManualSave = () => {
+    if (autosaveTimerRef.current) {
+      clearTimeout(autosaveTimerRef.current);
+    }
+    saveCycleDefaults(cycleLength, periodLength);
   };
 
   const handleResetDefaults = () => {
@@ -153,148 +265,181 @@ export default function ProfileClient({
           <div className="pointer-events-none absolute -top-1/2 -right-[10%] h-[200px] w-[300px] rounded-full bg-white/10" />
           <div className="pointer-events-none absolute -bottom-[30%] -left-[5%] h-[200px] w-[200px] rounded-full bg-white/10" />
 
-          <div className="relative z-10">
-            <div className="flex flex-col items-start justify-between gap-4 md:flex-row md:items-center">
-              <div className="flex items-center gap-4">
-                <Blobatar
-                  name={avatarSeed}
-                  size={60}
-                  background="circle"
-                  traits={AVATAR_TRAITS}
-                  className="rounded-full ring-2 ring-white/30 shrink-0"
-                  alt="Your Terriva avatar"
-                />
-                <div>
-                  <div className="mb-1 text-2xl md:text-3xl font-semibold">
-                    {user?.name || "Your Profile"}
-                  </div>
-                  <p className="opacity-70 text-sm">
-                    {user?.email || "Manage your Terriva preferences"}
+          <div className="relative z-10 flex flex-col items-start justify-between gap-4 md:flex-row md:items-center">
+            <div className="flex items-center gap-4">
+              <Blobatar
+                name={avatarSeed}
+                size={60}
+                background={false}
+                traits={AVATAR_TRAITS}
+                className="shrink-0"
+                alt="Your Terriva avatar"
+              />
+              <div>
+                <div className="mb-1 text-2xl md:text-3xl font-semibold">
+                  Profile
+                </div>
+                <p className="opacity-70 text-sm">
+                  {user?.email || ""}
+                </p>
+              </div>
+            </div>
+
+            <Button
+              onClick={() => router.push("/dashboard")}
+              className="bg-white/20 hover:bg-white/30 text-white font-medium h-10 flex items-center gap-2"
+            >
+              Dashboard
+              <ChevronRightIcon className="hidden md:block h-4 w-4" />
+            </Button>
+          </div>
+        </div>
+
+        {/* Main Content Grid */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch mb-24">
+          {/* Left Column: Account & Email Reminders */}
+          <div className="bg-white/80 backdrop-blur-sm border border-pink-100 rounded-2xl p-4 md:p-6 lg:col-span-5 flex flex-col justify-between gap-4">
+            <div className="space-y-3">
+              <h3 className="font-semibold text-gray-500 flex items-center gap-2">
+                <UserIcon className="h-4 w-4 text-pink-500" />
+                Account
+              </h3>
+
+              <div className="p-3 bg-linear-to-r from-pink-50 to-purple-50 rounded-xl border-2 border-pink-100 grid grid-cols-2 gap-2">
+                <div className="p-2.5 rounded-lg bg-white/70 border border-pink-100">
+                  <p className="text-[11px] uppercase text-gray-400 font-bold">
+                    Logged Cycles
+                  </p>
+                  <p className="font-semibold text-base text-gray-700 mt-0.5">
+                    {initialInsights ? initialInsights.totalPeriods : "No data"}
+                  </p>
+                </div>
+                <div className="p-2.5 rounded-lg bg-white/70 border border-pink-100">
+                  <p className="text-[11px] uppercase text-gray-400 font-bold">
+                    Next Period
+                  </p>
+                  <p className="font-semibold text-sm text-gray-700 mt-1 truncate">
+                    {formatDate(initialInsights?.nextPeriodDate)}
+                  </p>
+                </div>
+                <div className="p-2.5 rounded-lg bg-white/70 border border-pink-100">
+                  <p className="text-[11px] uppercase text-gray-400 font-bold">
+                    Cycle Avg
+                  </p>
+                  <p className="font-semibold text-base text-gray-700 mt-0.5">
+                    {initialInsights?.avgCycleLength
+                      ? `${initialInsights.avgCycleLength}d`
+                      : `${cycleLength}d (def)`}
+                  </p>
+                </div>
+                <div className="p-2.5 rounded-lg bg-white/70 border border-pink-100">
+                  <p className="text-[11px] uppercase text-gray-400 font-bold">
+                    Period Avg
+                  </p>
+                  <p className="font-semibold text-base text-gray-700 mt-0.5">
+                    {initialInsights?.avgPeriodLength
+                      ? `${initialInsights.avgPeriodLength}d`
+                      : `${periodLength}d (def)`}
                   </p>
                 </div>
               </div>
 
-              <div className="flex items-center gap-2 text-left md:text-right">
-                <Button
-                  onClick={() => router.push("/dashboard")}
-                  className="bg-white/20 hover:bg-white/30 text-white font-medium h-10 flex items-center gap-2"
-                >
-                  Dashboard
-                  <ChevronRightIcon className="hidden md:block h-4 w-4" />
-                </Button>
+              <div className="p-3 rounded-xl bg-pink-50/80 border border-pink-200 space-y-2">
+                <p className="text-[11px] uppercase text-pink-600 font-bold flex items-center gap-1.5">
+                  <Sparkles className="h-3 w-3" />
+                  Estimated Window
+                </p>
+                <div className="grid grid-cols-2 gap-2 text-xs">
+                  <div className="p-2 rounded-lg bg-white/80 border border-pink-100">
+                    <span className="text-gray-400 block">Ovulation</span>
+                    <span className="font-semibold text-gray-700">
+                      Day {estOvulationDay}
+                    </span>
+                  </div>
+                  <div className="p-2 rounded-lg bg-white/80 border border-pink-100">
+                    <span className="text-gray-400 block">Fertile Days</span>
+                    <span className="font-semibold text-gray-700">
+                      Day {fertileStartDay}–{fertileEndDay}
+                    </span>
+                  </div>
+                </div>
               </div>
-            </div>
-          </div>
-        </div>
 
-        {/* Email Reminders (exact copy moved from DashboardClient) */}
-        <div className="mb-4 rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 flex items-center justify-between">
-          <div>
-            <p className="text-sm font-semibold text-primary">
-              Email reminders
-            </p>
-            <p className="text-xs text-gray-primary">
-              Get notified before your period starts
-            </p>
-          </div>
-          <button
-            onClick={async () => {
-              const next = !emailEnabled;
-              setEmailEnabled(next);
-              setSavingEmailPref(true);
+              <div className="p-3 rounded-xl bg-gray-50 border border-gray-200 flex items-center justify-between text-xs">
+                <span className="text-gray-600 font-medium flex items-center gap-1.5">
+                  <ShieldCheck className="h-4 w-4 text-primary" />
+                  Passkey Lock
+                </span>
+                <span className="font-semibold text-primary">
+                  {passkeyCount > 0 ? `${passkeyCount} active` : "Not set"}
+                </span>
+              </div>
 
-              try {
-                const res = await fetch("/api/user/email-preference", {
-                  method: "POST",
-                  headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({ enabled: next }),
-                });
+              {/* Email Reminders (moved inside Account card with browser-local lock cookie) */}
+              <div className="rounded-xl border border-gray-200 bg-gray-50 px-3 py-3 flex items-center justify-between gap-2">
+                <div>
+                  <p className="text-sm font-semibold text-primary">
+                    Reminders
+                  </p>
+                  <p className="text-xs text-gray-primary">
+                    Get notified before period starts
+                  </p>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => writeEmailLockCookie(!emailLocked)}
+                    title={emailLocked ? "Unlock reminder toggle" : "Lock reminder toggle"}
+                    aria-label={emailLocked ? "Unlock reminder toggle" : "Lock reminder toggle"}
+                    className={`inline-flex items-center justify-center h-8 w-8 rounded-full border transition cursor-pointer ${emailLocked
+                        ? "bg-primary/10 border-primary/30 text-primary"
+                        : "bg-white border-gray-200 text-gray-400 hover:text-gray-600"
+                      }`}
+                  >
+                    {emailLocked ? (
+                      <Lock className="h-3 w-3" />
+                    ) : (
+                      <Unlock className="h-3 w-3" />
+                    )}
+                  </button>
 
-                if (!res.ok) {
-                  // rollback on failure
-                  setEmailEnabled(!next);
-                }
-              } catch {
-                setEmailEnabled(!next);
-              } finally {
-                setSavingEmailPref(false);
-              }
-            }}
-            disabled={savingEmailPref}
-            className={`relative inline-flex h-6 w-11 items-center rounded-full transition
+                  <button
+                    onClick={async () => {
+                      if (emailLocked) return;
+                      const next = !emailEnabled;
+                      setEmailEnabled(next);
+                      setSavingEmailPref(true);
+
+                      try {
+                        const res = await fetch("/api/user/email-preference", {
+                          method: "POST",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({ enabled: next }),
+                        });
+
+                        if (!res.ok) {
+                          // rollback on failure
+                          setEmailEnabled(!next);
+                        }
+                      } catch {
+                        setEmailEnabled(!next);
+                      } finally {
+                        setSavingEmailPref(false);
+                      }
+                    }}
+                    disabled={savingEmailPref || emailLocked}
+                    className={`relative inline-flex h-6 w-11 items-center rounded-full transition
     ${emailEnabled ? "bg-primary" : "bg-gray-primary opacity-30"}
-    ${savingEmailPref ? "cursor-not-allowed" : ""}
+    ${savingEmailPref || emailLocked ? "cursor-not-allowed opacity-45" : "cursor-pointer"}
   `}
-          >
-            <span
-              className={`inline-block h-4 w-4 transform rounded-full bg-white transition
+                  >
+                    <span
+                      className={`inline-block h-4 w-4 transform rounded-full bg-white transition
       ${emailEnabled ? "translate-x-6" : "translate-x-1"}
     `}
-            />
-          </button>
-        </div>
-
-        {/* Main Content Grid (matching InsightsClient layout & styling) */}
-        <div className="flex flex-col gap-4 lg:grid lg:grid-cols-12 mb-24">
-          {/* Left Column: Account & Baseline Overview */}
-          <div className="bg-white/80 backdrop-blur-sm border border-pink-100 rounded-2xl p-4 md:p-6 lg:col-span-5 flex flex-col justify-between gap-4">
-            <div className="space-y-4">
-              <h3 className="font-semibold text-gray-500 flex items-center gap-2">
-                <UserIcon className="h-4 w-4 text-pink-500" />
-                Account Overview
-              </h3>
-
-              <div className="p-4 bg-linear-to-r from-pink-50 to-purple-50 rounded-xl border-2 border-pink-100 space-y-3">
-                <div className="flex items-center gap-3 pb-3 border-b border-pink-100">
-                  <Blobatar
-                    name={avatarSeed}
-                    size={44}
-                    background="circle"
-                    traits={AVATAR_TRAITS}
-                    className="rounded-full ring-2 ring-pink-200 shrink-0"
-                    alt="Account avatar"
-                  />
-                  <div className="min-w-0">
-                    <p className="text-sm font-semibold text-gray-800 truncate">
-                      {user?.name || "Terriva Member"}
-                    </p>
-                    <p className="text-xs text-gray-500 truncate">
-                      {user?.email || "--"}
-                    </p>
-                  </div>
+                    />
+                  </button>
                 </div>
-
-                <div className="grid grid-cols-2 gap-2 pt-1">
-                  <div className="p-2.5 rounded-lg bg-white/70 border border-pink-100">
-                    <p className="text-[11px] uppercase text-gray-400 font-bold">
-                      Cycle Baseline
-                    </p>
-                    <p className="font-semibold text-lg text-gray-700 mt-0.5">
-                      {cycleLength} Days
-                    </p>
-                  </div>
-                  <div className="p-2.5 rounded-lg bg-white/70 border border-pink-100">
-                    <p className="text-[11px] uppercase text-gray-400 font-bold">
-                      Period Baseline
-                    </p>
-                    <p className="font-semibold text-lg text-gray-700 mt-0.5">
-                      {periodLength} {periodLength === 1 ? "Day" : "Days"}
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              <div className="rounded-xl border border-pink-200 bg-pink-50 px-4 py-3">
-                <p className="text-xs uppercase tracking-wide text-pink-500 mb-1 font-semibold flex items-center gap-1.5">
-                  <Sparkles className="h-3.5 w-3.5" />
-                  How Defaults Work
-                </p>
-                <p className="text-[12px] text-pink-700 leading-relaxed">
-                  Estimated ovulation around cycle day{" "}
-                  <span className="font-semibold">{estimatedOvulationDay}</span>.
-                  These defaults power predictions until you log 2+ completed
-                  cycles, after which your real averages take over.
-                </p>
               </div>
             </div>
 
@@ -311,18 +456,20 @@ export default function ProfileClient({
             </div>
           </div>
 
-          {/* Right Column: Cycle & Date Details */}
-          <div className="bg-white/80 backdrop-blur-sm border border-pink-100 rounded-2xl p-4 md:p-6 lg:col-span-7 flex flex-col justify-between gap-5">
-            <div className="flex items-start justify-between gap-3">
-              <div>
+          {/* Right Column: Customize */}
+          <div className="bg-white/80 backdrop-blur-sm border border-pink-100 rounded-2xl p-4 md:p-6 lg:col-span-7 flex flex-col justify-between gap-4">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
                 <h3 className="font-semibold text-gray-500 flex items-center gap-2">
                   <CalendarDays className="h-4 w-4 text-pink-500" />
-                  Default Cycle & Date Details
+                  Customize
                 </h3>
-                <p className="text-xs text-muted-foreground mt-1">
-                  Customize the average cycle and period days you expect for
-                  initial insights.
-                </p>
+                <InfoTooltip
+                  label="Customize"
+                  text="Baseline cycle and period lengths used for predictions before 2+ cycles are logged. Auto-saves after 1s."
+                  align="left"
+                  placement="bottom"
+                />
               </div>
 
               <Button
@@ -333,9 +480,9 @@ export default function ProfileClient({
                 disabled={
                   loadingProfile || (cycleLength === 28 && periodLength === 5)
                 }
-                className="text-xs text-gray-primary hover:text-primary shrink-0"
+                className="text-xs text-gray-primary hover:text-primary shrink-0 disabled:text-gray-400 disabled:opacity-100"
               >
-                <RotateCcw className="h-3.5 w-3.5 mr-1.5" />
+                <RotateCcw className="h-3 w-3 mr-1.5" />
                 Reset
               </Button>
             </div>
@@ -352,19 +499,26 @@ export default function ProfileClient({
               </div>
             ) : (
               <div className="space-y-4">
-                {/* Expected Cycle Length */}
-                <div className="bg-linear-to-r from-pink-50 to-purple-50 rounded-xl p-5 border-2 border-pink-100 space-y-4">
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <p className="text-sm font-semibold text-primary flex items-center gap-1.5">
-                        <CalendarDays className="h-4 w-4 text-pink-500" />
-                        Expected Cycle Length
-                      </p>
-                      <p className="text-xs text-gray-primary mt-0.5">
-                        Days from the start of one period to the next
-                      </p>
+                {/* Cycle Length */}
+                <div className="bg-linear-to-r from-pink-50 to-purple-50 rounded-xl p-4 border-2 border-pink-100 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5">
+                      <CalendarDays className="h-4 w-4 text-pink-500" />
+                      <span className="text-sm font-semibold text-primary">
+                        Cycle Length
+                      </span>
+                      <InfoTooltip
+                        label="Cycle Length"
+                        text="Days from Day 1 of one period to Day 1 of the next. Worldwide typical range: 21–35 days (global avg ~28 days)."
+                        align="left"
+                      />
                     </div>
-                    <span className="px-3 py-1 rounded-full bg-white border border-pink-200 text-sm font-bold text-primary whitespace-nowrap">
+                    <span
+                      className={`px-3 py-0.5 rounded-full bg-white border text-sm font-bold whitespace-nowrap ${isCycleOutOfRange
+                          ? "border-red-300 text-red-600"
+                          : "border-pink-200 text-primary"
+                        }`}
+                    >
                       {cycleLength} days
                     </span>
                   </div>
@@ -376,10 +530,10 @@ export default function ProfileClient({
                       size="icon"
                       onClick={() => setCycleLength((v) => Math.max(15, v - 1))}
                       disabled={cycleLength <= 15}
-                      className="h-8 w-8 rounded-full border-pink-200 bg-white shrink-0"
+                      className="h-8 w-8 rounded-full border-pink-200 bg-white shrink-0 disabled:bg-gray-100 disabled:text-gray-400 disabled:opacity-100"
                       aria-label="Decrease cycle length"
                     >
-                      <Minus className="h-3.5 w-3.5" />
+                      <Minus className="h-3 w-3" />
                     </Button>
 
                     <Slider
@@ -397,44 +551,50 @@ export default function ProfileClient({
                       size="icon"
                       onClick={() => setCycleLength((v) => Math.min(60, v + 1))}
                       disabled={cycleLength >= 60}
-                      className="h-8 w-8 rounded-full border-pink-200 bg-white shrink-0"
+                      className="h-8 w-8 rounded-full border-pink-200 bg-white shrink-0 disabled:bg-gray-100 disabled:text-gray-400 disabled:opacity-100"
                       aria-label="Increase cycle length"
                     >
-                      <Plus className="h-3.5 w-3.5" />
+                      <Plus className="h-3 w-3" />
                     </Button>
                   </div>
 
-                  <div className="flex flex-wrap gap-2">
+                  <div className="grid grid-cols-5 gap-2 w-full">
                     {CYCLE_PRESETS.map((preset) => (
                       <button
                         key={preset}
                         type="button"
                         onClick={() => setCycleLength(preset)}
-                        className={`px-3 py-1 rounded-lg text-xs font-semibold border transition cursor-pointer ${
-                          cycleLength === preset
+                        className={`w-full py-1.5 rounded-lg text-xs font-semibold border transition text-center cursor-pointer ${cycleLength === preset
                             ? "bg-primary text-white border-primary"
                             : "bg-white text-gray-primary border-pink-200 hover:border-pink-400"
-                        }`}
+                          }`}
                       >
-                        {preset} days
+                        {preset}d
                       </button>
                     ))}
                   </div>
                 </div>
 
-                {/* Expected Period Length */}
-                <div className="bg-linear-to-r from-pink-50 to-purple-50 rounded-xl p-5 border-2 border-pink-100 space-y-4">
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <p className="text-sm font-semibold text-primary flex items-center gap-1.5">
-                        <Droplets className="h-4 w-4 text-pink-500" />
-                        Expected Period Length
-                      </p>
-                      <p className="text-xs text-gray-primary mt-0.5">
-                        Typical number of bleeding days
-                      </p>
+                {/* Period Length */}
+                <div className="bg-linear-to-r from-pink-50 to-purple-50 rounded-xl p-4 border-2 border-pink-100 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5">
+                      <Droplets className="h-4 w-4 text-pink-500" />
+                      <span className="text-sm font-semibold text-primary">
+                        Period Length
+                      </span>
+                      <InfoTooltip
+                        label="Period Length"
+                        text="Number of bleeding days per period. Worldwide typical range: 2–7 days (avg 3–5 days)."
+                        align="left"
+                      />
                     </div>
-                    <span className="px-3 py-1 rounded-full bg-white border border-pink-200 text-sm font-bold text-primary whitespace-nowrap">
+                    <span
+                      className={`px-3 py-0.5 rounded-full bg-white border text-sm font-bold whitespace-nowrap ${isPeriodOutOfRange
+                          ? "border-red-300 text-red-600"
+                          : "border-pink-200 text-primary"
+                        }`}
+                    >
                       {periodLength} {periodLength === 1 ? "day" : "days"}
                     </span>
                   </div>
@@ -446,10 +606,10 @@ export default function ProfileClient({
                       size="icon"
                       onClick={() => setPeriodLength((v) => Math.max(1, v - 1))}
                       disabled={periodLength <= 1}
-                      className="h-8 w-8 rounded-full border-pink-200 bg-white shrink-0"
+                      className="h-8 w-8 rounded-full border-pink-200 bg-white shrink-0 disabled:bg-gray-100 disabled:text-gray-400 disabled:opacity-100"
                       aria-label="Decrease period length"
                     >
-                      <Minus className="h-3.5 w-3.5" />
+                      <Minus className="h-3 w-3" />
                     </Button>
 
                     <Slider
@@ -467,35 +627,58 @@ export default function ProfileClient({
                       size="icon"
                       onClick={() => setPeriodLength((v) => Math.min(15, v + 1))}
                       disabled={periodLength >= 15}
-                      className="h-8 w-8 rounded-full border-pink-200 bg-white shrink-0"
+                      className="h-8 w-8 rounded-full border-pink-200 bg-white shrink-0 disabled:bg-gray-100 disabled:text-gray-400 disabled:opacity-100"
                       aria-label="Increase period length"
                     >
-                      <Plus className="h-3.5 w-3.5" />
+                      <Plus className="h-3 w-3" />
                     </Button>
                   </div>
 
-                  <div className="flex flex-wrap gap-2">
+                  <div className="grid grid-cols-5 gap-2 w-full">
                     {PERIOD_PRESETS.map((preset) => (
                       <button
                         key={preset}
                         type="button"
                         onClick={() => setPeriodLength(preset)}
-                        className={`px-3 py-1 rounded-lg text-xs font-semibold border transition cursor-pointer ${
-                          periodLength === preset
+                        className={`w-full py-1.5 rounded-lg text-xs font-semibold border transition text-center cursor-pointer ${periodLength === preset
                             ? "bg-primary text-white border-primary"
                             : "bg-white text-gray-primary border-pink-200 hover:border-pink-400"
-                        }`}
+                          }`}
                       >
-                        {preset} days
+                        {preset}d
                       </button>
                     ))}
                   </div>
                 </div>
 
+                {/* Reserved fixed-height slot so card height never shifts */}
+                <div className="min-h-[60px] flex items-center">
+                  {isOutOfSafeRange ? (
+                    <div className="w-full rounded-xl border-2 border-red-300 bg-red-50 px-4 py-2.5 flex items-start gap-2.5 text-red-700">
+                      <AlertTriangle className="h-4 w-4 text-red-600 mt-0.5 shrink-0" />
+                      <div className="text-xs leading-snug">
+                        <p className="font-semibold text-red-800">
+                          {rangeWarningTitle}
+                        </p>
+                        <p className="mt-0.5">
+                          Are you sure? If this pattern is constant, kindly contact a doctor.
+                        </p>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="w-full rounded-xl border border-emerald-200 bg-emerald-50/70 px-4 py-2.5 flex items-center gap-2 text-xs text-emerald-700">
+                      <ShieldCheck className="h-4 w-4 text-emerald-600 shrink-0" />
+                      <span>
+                        Within typical clinical range (21–35d cycle · 2–7d period).
+                      </span>
+                    </div>
+                  )}
+                </div>
+
                 <Button
-                  onClick={handleSaveCycleDefaults}
+                  onClick={handleManualSave}
                   disabled={!hasCycleChanges || savingCycleDefaults}
-                  className="w-full h-12 bg-primary text-white cursor-pointer disabled:cursor-not-allowed"
+                  className="w-full h-11 bg-primary text-white cursor-pointer disabled:bg-gray-300 disabled:text-gray-500 disabled:opacity-100 disabled:cursor-not-allowed"
                 >
                   {savingCycleDefaults ? (
                     <span className="flex items-center gap-2">
@@ -505,9 +688,7 @@ export default function ProfileClient({
                   ) : (
                     <>
                       <Save className="h-4 w-4 mr-2" />
-                      {hasCycleChanges
-                        ? "Save Date Details"
-                        : "Date Details Saved"}
+                      {hasCycleChanges ? "Auto-saving..." : "Saved"}
                     </>
                   )}
                 </Button>

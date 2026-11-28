@@ -4,6 +4,7 @@ import { authOptions } from "@/lib/auth"
 import { verifyRegistrationResponse } from "@simplewebauthn/server"
 import { rpID, origin } from "@/lib/webauthn"
 import { prisma } from "@/lib/prisma"
+import { setPasskeyUnlockCookie } from "@/lib/passkeyCookie"
 
 export async function POST(req: Request) {
   try {
@@ -48,14 +49,17 @@ export async function POST(req: Request) {
         where: { userId: session.user.id }
       })
 
-      return NextResponse.json({ success: true })
+      const res = NextResponse.json({ success: true })
+      setPasskeyUnlockCookie(res, session.user.id)
+      return res
     }
 
     return NextResponse.json({ error: "Verification failed" }, { status: 400 })
-  } catch (error: any) {
-    console.error("Passkey Verification Error:", error.message)
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : "Failed to verify registration"
+    console.error("Passkey Verification Error:", message)
     return NextResponse.json(
-      { error: error.message || "Failed to verify registration" },
+      { error: message },
       { status: 500 }
     )
   }

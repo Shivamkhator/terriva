@@ -28,6 +28,11 @@ import { type DateRange } from "react-day-picker";
 import { useRouter } from "next/navigation";
 import { Session } from "next-auth";
 import { toast } from "sonner"
+import type {
+    SerializedPeriod,
+    SerializedFlow,
+    SerializedCycleInsight,
+} from "@/lib/userData";
 import {
     AlertDialog,
     AlertDialogAction,
@@ -41,6 +46,9 @@ import {
 
 type DashboardClientProps = {
     user: Session["user"];
+    initialPeriods?: SerializedPeriod[];
+    initialFlows?: SerializedFlow[];
+    initialInsights?: SerializedCycleInsight;
 };
 
 function formatDate(date?: Date) {
@@ -50,6 +58,55 @@ function formatDate(date?: Date) {
         month: "short",
         year: "numeric",
     });
+}
+
+function toLocalDateKey(date: Date) {
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, "0");
+    const day = String(date.getDate()).padStart(2, "0");
+    return `${year}-${month}-${day}`;
+}
+
+const TIME_GREETINGS = {
+    morning: [
+        "Good Morning, Sunshine",
+        "Rise & Shine",
+        "Fresh Morning Glow",
+        "Morning Radiance",
+    ],
+    afternoon: [
+        "Good Afternoon",
+        "Sunny Afternoon",
+        "Midday Check-in",
+        "Afternoon Calm",
+    ],
+    evening: [
+        "Good Evening",
+        "Cozy Evening",
+        "Golden Hour Vibes",
+        "Evening Unwind",
+    ],
+    night: [
+        "Peaceful Night",
+        "Sweet Dreams, Moonlight",
+        "Rest Easy Tonight",
+        "Starlit Calm",
+    ],
+} as const;
+
+function getTimeBasedGreeting(now = new Date()) {
+    const hour = now.getHours();
+    const pool =
+        hour >= 5 && hour < 12
+            ? TIME_GREETINGS.morning
+            : hour >= 12 && hour < 17
+                ? TIME_GREETINGS.afternoon
+                : hour >= 17 && hour < 21
+                    ? TIME_GREETINGS.evening
+                    : TIME_GREETINGS.night;
+
+    const index = (now.getDate() + hour) % pool.length;
+    return pool[index];
 }
 
 interface DailyFlow {
@@ -71,9 +128,24 @@ const FLOW_STATES = [
     { value: 3, label: "Heavy", color: "#FCA5AC", textColor: "#2A2A2A" },
 ];
 
-export default function DashboardClient({ user }: DashboardClientProps) {
-    const [insights, setInsights] = React.useState<any | null>(null);
-    const [loadingInsights, setLoadingInsights] = React.useState(true);
+export default function DashboardClient({
+    initialPeriods,
+    initialFlows,
+    initialInsights,
+}: DashboardClientProps) {
+    const [insights, setInsights] = React.useState<SerializedCycleInsight>(initialInsights ?? null);
+    const [, setLoadingInsights] = React.useState(
+        initialInsights === undefined
+    );
+    const tapTrackerRef = React.useRef<{
+        dateStr: string | null;
+        count: number;
+        timer: ReturnType<typeof setTimeout> | null;
+    }>({ dateStr: null, count: 0, timer: null });
+    const flowDirtyRef = React.useRef(false);
+    const periodDirtyRef = React.useRef(false);
+    const flowAutosaveTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+    const periodAutosaveTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
     const [flowDate, setFlowDate] = React.useState<Date | undefined>(undefined);
     const [flow, setFlow] = React.useState(1);
     const [openFlowDate, setOpenFlowDate] = React.useState(false);
@@ -92,21 +164,30 @@ export default function DashboardClient({ user }: DashboardClientProps) {
         to: undefined,
     });
 
-    const [periods, setPeriods] = React.useState<Period[]>([]);
-    const [loadingPeriods, setLoadingPeriods] = React.useState(true);
-    const [dailyFlows, setDailyFlows] = React.useState<DailyFlow[]>([]);
+    const [periods, setPeriods] = React.useState<Period[]>(() =>
+        initialPeriods
+            ? initialPeriods.map((p) => ({
+                id: p.id,
+                startDate: new Date(p.startDate),
+                endDate: p.endDate ? new Date(p.endDate) : undefined,
+                dailyFlows: [],
+            }))
+            : []
+    );
+    const [loadingPeriods, setLoadingPeriods] = React.useState(!initialPeriods);
+    const [dailyFlows, setDailyFlows] = React.useState<DailyFlow[]>(() =>
+        initialFlows
+            ? initialFlows.map((f) => ({
+                date: new Date(f.date).toISOString().split("T")[0],
+                intensity: f.intensity,
+            }))
+            : []
+    );
     const [historyMonth, setHistoryMonth] = React.useState<Date>(new Date());
 
     const [greeting, setGreeting] = useState("");
     useEffect(() => {
-        const hour = new Date().getHours();
-        if (hour >= 5 && hour < 12) {
-            setGreeting("Morning Sunshine");
-        } else if (hour >= 12 && hour < 17) {
-            setGreeting("Afternoon Sunshine");
-        } else {
-            setGreeting("Sweet Dreams, Moonlight");
-        }
+        setGreeting(getTimeBasedGreeting());
     }, []);
 
     const [savingFlow, setSavingFlow] = useState(false);
@@ -143,26 +224,34 @@ export default function DashboardClient({ user }: DashboardClientProps) {
         return t;
     }, []);
 
+    const skipInitialInsightsFetch = React.useRef(initialInsights !== undefined);
+
     useEffect(() => {
+        if (initialPeriods && initialFlows) {
+            setLoadingPeriods(false);
+            return;
+        }
+
         setLoadingPeriods(true);
         const loadData = async () => {
             try {
-                // Fetch periods
-                const periodsRes = await fetch('/api/periods');
+                const [periodsRes, flowsRes] = await Promise.all([
+                    fetch('/api/periods'),
+                    fetch('/api/flows'),
+                ]);
                 if (periodsRes.ok) {
                     const periodsData = await periodsRes.json();
-                    setPeriods(periodsData.map((p: any) => ({
+                    setPeriods(periodsData.map((p: SerializedPeriod) => ({
                         ...p,
                         startDate: new Date(p.startDate),
                         endDate: p.endDate ? new Date(p.endDate) : undefined,
+                        dailyFlows: [],
                     })));
                 }
 
-                // Fetch flows
-                const flowsRes = await fetch('/api/flows');
                 if (flowsRes.ok) {
                     const flowsData = await flowsRes.json();
-                    setDailyFlows(flowsData.map((f: any) => ({
+                    setDailyFlows(flowsData.map((f: SerializedFlow) => ({
                         date: new Date(f.date).toISOString().split('T')[0],
                         intensity: f.intensity,
                     })));
@@ -172,13 +261,18 @@ export default function DashboardClient({ user }: DashboardClientProps) {
             }
         };
         loadData().finally(() => setLoadingPeriods(false));
-    }, []);
+    }, [initialPeriods, initialFlows]);
     // Sort periods by actual start date (most recent first) for display
     const sortedPeriods = React.useMemo(() => {
         return [...periods].sort((a, b) => b.startDate.getTime() - a.startDate.getTime());
     }, [periods]);
 
     useEffect(() => {
+        if (skipInitialInsightsFetch.current) {
+            skipInitialInsightsFetch.current = false;
+            return;
+        }
+
         let isMounted = true;
         const loadInsights = async () => {
             try {
@@ -242,30 +336,29 @@ export default function DashboardClient({ user }: DashboardClientProps) {
     }, [dateRange]);
 
     // Handle flow logging
-    const handleLogFlow = async () => {
-        if (!flowDate) return;
+    const saveFlow = React.useCallback(async (targetDate: Date, intensityValue: number, isAuto = false) => {
         setSavingFlow(true);
-        const dateStr = flowDate.toISOString().split('T')[0];
+        flowDirtyRef.current = false;
+        const dateStr = toLocalDateKey(targetDate);
 
         try {
             const response = await fetch('/api/flows', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ date: dateStr, intensity: flow }),
+                body: JSON.stringify({ date: dateStr, intensity: intensityValue }),
             });
 
             if (response.ok) {
-                const existingIndex = dailyFlows.findIndex(f => f.date === dateStr);
-                let newFlows;
-                if (existingIndex >= 0) {
-                    newFlows = [...dailyFlows];
-                    newFlows[existingIndex] = { date: dateStr, intensity: flow };
-                } else {
-                    newFlows = [...dailyFlows, { date: dateStr, intensity: flow }];
-                }
-                setDailyFlows(newFlows);
-                setFlow(1);
-                toast.success('Flow saved successfully');
+                setDailyFlows(prev => {
+                    const existingIndex = prev.findIndex(f => f.date === dateStr);
+                    if (existingIndex >= 0) {
+                        const updated = [...prev];
+                        updated[existingIndex] = { date: dateStr, intensity: intensityValue };
+                        return updated;
+                    }
+                    return [...prev, { date: dateStr, intensity: intensityValue }];
+                });
+                toast.success(isAuto ? 'Flow auto-saved' : 'Flow saved successfully');
             } else {
                 console.error('Failed to save flow');
                 toast.error('Failed to save flow');
@@ -273,43 +366,64 @@ export default function DashboardClient({ user }: DashboardClientProps) {
         } catch (error) {
             console.error('Error saving flow:', error);
             toast.error("Something went wrong saving flow");
-
         } finally {
             setSavingFlow(false);
         }
+    }, []);
+
+    const handleLogFlow = async () => {
+        if (!flowDate) return;
+        if (flowAutosaveTimerRef.current) {
+            clearTimeout(flowAutosaveTimerRef.current);
+        }
+        await saveFlow(flowDate, flow, false);
     };
 
     // Handle period tracking
-    const handleSavePeriod = async () => {
-        if (!dateRange.from) return;
+    const resetPeriodForm = React.useCallback(() => {
+        periodDirtyRef.current = false;
+        setDateRange({ from: undefined, to: undefined });
+        setHasEnded(false);
+    }, []);
+
+    const savePeriod = React.useCallback(async (fromDate: Date, toDate?: Date, isAuto = false) => {
         setSavingPeriod(true);
+        periodDirtyRef.current = false;
         try {
             const response = await fetch('/api/periods', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
-                    startDate: dateRange.from.toISOString(),
-                    endDate: dateRange.to ? dateRange.to.toISOString() : null,
+                    startDate: fromDate.toISOString(),
+                    endDate: toDate ? toDate.toISOString() : null,
                 }),
             });
 
             if (response.ok) {
                 const newPeriod = await response.json();
-                const periodFlows = dailyFlows.filter(f => {
-                    const flowDate = new Date(f.date);
-                    const isAfterStart = flowDate >= dateRange.from!;
-                    const isBeforeEnd = dateRange.to ? flowDate <= dateRange.to : true;
-                    return isAfterStart && isBeforeEnd;
+                setPeriods(prev => {
+                    const periodFlows = dailyFlows.filter(f => {
+                        const d = new Date(f.date);
+                        const isAfterStart = d >= fromDate;
+                        const isBeforeEnd = toDate ? d <= toDate : true;
+                        return isAfterStart && isBeforeEnd;
+                    });
+                    const entry = {
+                        id: newPeriod.id,
+                        startDate: new Date(newPeriod.startDate),
+                        endDate: newPeriod.endDate ? new Date(newPeriod.endDate) : undefined,
+                        dailyFlows: periodFlows,
+                    };
+                    const idx = prev.findIndex(p => p.id === newPeriod.id);
+                    if (idx >= 0) {
+                        const updated = [...prev];
+                        updated[idx] = entry;
+                        return updated;
+                    }
+                    return [...prev, entry];
                 });
-
-                setPeriods([...periods, {
-                    id: newPeriod.id,
-                    startDate: new Date(newPeriod.startDate),
-                    endDate: newPeriod.endDate ? new Date(newPeriod.endDate) : undefined,
-                    dailyFlows: periodFlows,
-                }]);
                 resetPeriodForm();
-                toast.success('Period saved successfully');
+                toast.success(isAuto ? 'Period auto-saved' : 'Period saved successfully');
             } else {
                 console.error('Failed to save period');
                 toast.error('Failed to save period');
@@ -317,15 +431,17 @@ export default function DashboardClient({ user }: DashboardClientProps) {
         } catch (error) {
             console.error('Error saving period:', error);
             toast.error("Something went wrong saving period");
-
         } finally {
             setSavingPeriod(false);
         }
-    };
+    }, [dailyFlows, resetPeriodForm]);
 
-    const resetPeriodForm = () => {
-        setDateRange({ from: undefined, to: undefined });
-        setHasEnded(false);
+    const handleSavePeriod = async () => {
+        if (!dateRange.from) return;
+        if (periodAutosaveTimerRef.current) {
+            clearTimeout(periodAutosaveTimerRef.current);
+        }
+        await savePeriod(dateRange.from, dateRange.to, false);
     };
 
     const deletePeriod = async (id: string) => {
@@ -377,32 +493,72 @@ export default function DashboardClient({ user }: DashboardClientProps) {
 
     function calculateNextPeriodDays() {
         if (!insights?.nextPeriodDate) return null;
-        const today = new Date();
+        const todayMidnight = new Date();
+        todayMidnight.setHours(0, 0, 0, 0);
         const nextPeriod = new Date(insights.nextPeriodDate);
-        return daysBetween(today, nextPeriod);
-    }
-
-    function daysBetween(start: Date, end: Date) {
+        nextPeriod.setHours(0, 0, 0, 0);
         return Math.floor(
-            (end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)
-        ) + 1;
+            (nextPeriod.getTime() - todayMidnight.getTime()) / (1000 * 60 * 60 * 24)
+        );
     }
 
     // Get current flow for selected date
     const currentFlowForDate = React.useMemo(() => {
         if (!flowDate) return null;
-        const dateStr = flowDate.toISOString().split('T')[0];
+        const dateStr = toLocalDateKey(flowDate);
         return dailyFlows.find(f => f.date === dateStr);
     }, [flowDate, dailyFlows]);
 
     // Update flow slider when date changes
     useEffect(() => {
+        flowDirtyRef.current = false;
         if (currentFlowForDate) {
             setFlow(currentFlowForDate.intensity);
         } else {
             setFlow(1);
         }
     }, [currentFlowForDate]);
+
+    // 1-second debounced autosave for flow changes
+    useEffect(() => {
+        if (!flowDirtyRef.current || !flowDate || savingFlow) return;
+
+        if (flowAutosaveTimerRef.current) {
+            clearTimeout(flowAutosaveTimerRef.current);
+        }
+
+        flowAutosaveTimerRef.current = setTimeout(() => {
+            saveFlow(flowDate, flow, true);
+        }, 1000);
+
+        return () => {
+            if (flowAutosaveTimerRef.current) {
+                clearTimeout(flowAutosaveTimerRef.current);
+            }
+        };
+    }, [flow, flowDate, savingFlow, saveFlow]);
+
+    // 1-second debounced autosave for period selection
+    useEffect(() => {
+        if (!periodDirtyRef.current || !dateRange.from || savingPeriod) return;
+        if (hasEnded && (!dateRange.to || dateRange.to < dateRange.from)) return;
+
+        if (periodAutosaveTimerRef.current) {
+            clearTimeout(periodAutosaveTimerRef.current);
+        }
+
+        const from = dateRange.from;
+        const to = dateRange.to;
+        periodAutosaveTimerRef.current = setTimeout(() => {
+            savePeriod(from, to, true);
+        }, 1000);
+
+        return () => {
+            if (periodAutosaveTimerRef.current) {
+                clearTimeout(periodAutosaveTimerRef.current);
+            }
+        };
+    }, [dateRange, hasEnded, savingPeriod, savePeriod]);
 
     return (
         <div className="min-h-screen">
@@ -448,7 +604,7 @@ export default function DashboardClient({ user }: DashboardClientProps) {
                                 {insights ? (<Button onClick={() => router.push("/insights")} className="bg-white/20 hover:bg-white/30 text-white font-medium h-10 flex items-center gap-2">
                                     View Insights
                                     <ChevronRightIcon className=" hidden md:block h-4 w-4" />
-                                </Button>) : (<Button className="bg-white/20 text-white font-medium h-10 flex items-center gap-2" disabled>
+                                </Button>) : (<Button className="bg-white/20 text-white font-medium h-10 flex items-center gap-2 disabled:bg-gray-300/30 disabled:text-gray-200 disabled:border disabled:border-white/20 disabled:opacity-100 disabled:cursor-not-allowed" disabled>
                                     Yet to Unlock
                                 </Button>)}
 
@@ -525,16 +681,24 @@ export default function DashboardClient({ user }: DashboardClientProps) {
                                                         min={0}
                                                         max={3}
                                                         step={1}
-                                                        onValueChange={([v]) => v != null && setFlow(v)}
+                                                        onValueChange={([v]) => {
+                                                            if (v != null) {
+                                                                flowDirtyRef.current = true;
+                                                                setFlow(v);
+                                                            }
+                                                        }}
                                                         className="cursor-pointer mb-6"
                                                     />
-                                                    <div className="flex justify-between mt-2">
+                                                    <div className="grid grid-cols-4 gap-1.5 sm:gap-3 mt-2 w-full">
                                                         {FLOW_STATES.map((f) => (
                                                             <button
                                                                 key={f.value}
-                                                                onClick={() => setFlow(f.value)}
-                                                                className={`p-2 px-[2.5vw] md:px-[5vw] rounded-lg border-2 transition-all duration-200 ${flow === f.value
-                                                                    ? 'border-pink-400 scale-105'
+                                                                onClick={() => {
+                                                                    flowDirtyRef.current = true;
+                                                                    setFlow(f.value);
+                                                                }}
+                                                                className={`w-full py-2 px-1 sm:px-3 rounded-lg border-2 text-center transition-all duration-200 ${flow === f.value
+                                                                    ? 'border-pink-400 scale-[1.03]'
                                                                     : 'border-gray-200 hover:border-pink-200'
                                                                     }`}
                                                                 style={{
@@ -542,7 +706,7 @@ export default function DashboardClient({ user }: DashboardClientProps) {
                                                                 }}
                                                             >
                                                                 <span
-                                                                    className="text-xs md:text-sm font-semibold"
+                                                                    className="text-xs sm:text-sm font-semibold truncate block"
                                                                     style={{ color: f.textColor }}
                                                                 >
                                                                     {f.label}
@@ -556,7 +720,7 @@ export default function DashboardClient({ user }: DashboardClientProps) {
                                             <Button
                                                 onClick={handleLogFlow}
                                                 disabled={!flowDate || savingFlow}
-                                                className="w-full h-12 bg-primary text-white cursor-pointer disabled:cursor-not-allowed"
+                                                className="w-full h-12 bg-primary text-white cursor-pointer disabled:bg-gray-300 disabled:text-gray-500 disabled:opacity-100 disabled:cursor-not-allowed"
                                             >
                                                 {savingFlow ? (
                                                     <span className="flex items-center gap-2">
@@ -605,11 +769,13 @@ export default function DashboardClient({ user }: DashboardClientProps) {
                                                                 }}
                                                                 onSelect={(date) => {
                                                                     if (!date) {
+                                                                        periodDirtyRef.current = false;
                                                                         setDateRange({ from: undefined, to: undefined });
                                                                         return;
                                                                     }
                                                                     const d = new Date(date);
                                                                     d.setHours(0, 0, 0, 0);
+                                                                    periodDirtyRef.current = true;
                                                                     setDateRange({
                                                                         from: d,
                                                                         to: hasEnded ? dateRange.to : undefined,
@@ -627,6 +793,7 @@ export default function DashboardClient({ user }: DashboardClientProps) {
                                                         checked={hasEnded}
                                                         onCheckedChange={(checked) => {
                                                             const value = checked === true;
+                                                            periodDirtyRef.current = true;
                                                             setHasEnded(value);
                                                             if (!value) {
                                                                 setDateRange((prev) => ({ from: prev.from, to: undefined }));
@@ -648,7 +815,7 @@ export default function DashboardClient({ user }: DashboardClientProps) {
                                                                 <Button
                                                                     variant="outline"
                                                                     id="end-date"
-                                                                    className="w-full justify-between font-normal h-12 border-2 hover:border-pink-300"
+                                                                    className="w-full justify-between font-normal h-12 border-2 hover:border-pink-300 disabled:bg-gray-100 disabled:text-gray-400 disabled:border-gray-200 disabled:opacity-100"
                                                                     disabled={!hasEnded || !dateRange.from}
                                                                 >
                                                                     <span className="text-sm">{endDate}</span>
@@ -671,6 +838,7 @@ export default function DashboardClient({ user }: DashboardClientProps) {
                                                                         return isBeforeStart || isInFuture;
                                                                     }}
                                                                     onSelect={(date) => {
+                                                                        periodDirtyRef.current = true;
                                                                         setDateRange((prev) => {
                                                                             if (!date) {
                                                                                 return { from: prev.from, to: undefined };
@@ -701,7 +869,7 @@ export default function DashboardClient({ user }: DashboardClientProps) {
                                             <Button
                                                 onClick={handleSavePeriod}
                                                 disabled={!dateRange.from || savingPeriod}
-                                                className="w-full h-12 bg-primary text-white mb-4 cursor-pointer disabled:cursor-not-allowed"
+                                                className="w-full h-12 bg-primary text-white mb-4 cursor-pointer disabled:bg-gray-300 disabled:text-gray-500 disabled:opacity-100 disabled:cursor-not-allowed"
                                             >
                                                 {savingPeriod ? (
                                                     <span className="flex items-center gap-2">
@@ -758,16 +926,16 @@ export default function DashboardClient({ user }: DashboardClientProps) {
                                             }
                                             return dates;
                                         }),
-                                        predicted: insights?.nextPredicted ? [insights.nextPredicted] : [],
+                                        predicted: insights?.nextPeriodDate ? [new Date(insights.nextPeriodDate)] : [],
                                     }}
                                     components={{
 
-                                        Day: (props: any) => {
+                                        Day: (props: { day?: { date: Date } }) => {
                                             const { day } = props;
                                             if (!day) return <div />;
 
                                             const date = day.date;
-                                            const dateStr = date.toISOString().split("T")[0];
+                                            const dateStr = toLocalDateKey(date);
                                             const flow = dailyFlows.find(f => f.date === dateStr);
                                             const flowState = flow ? FLOW_STATES[flow.intensity] : null;
 
@@ -792,35 +960,36 @@ export default function DashboardClient({ user }: DashboardClientProps) {
                                             const hasInfo = flowState || isPeriodDay;
                                             const isSelected = selectedDate === dateStr;
 
-                                            // Double-tap handler for mobile flow deletion
-                                            const tapCountRef = React.useRef(0);
-                                            const tapTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
-
                                             const handleTap = () => {
                                                 if (!hasInfo) {
                                                     setSelectedDate(null);
                                                     return;
                                                 }
 
-                                                tapCountRef.current += 1;
+                                                const tracker = tapTrackerRef.current;
+                                                if (tracker.dateStr !== dateStr) {
+                                                    tracker.dateStr = dateStr;
+                                                    tracker.count = 0;
+                                                }
+                                                tracker.count += 1;
 
-                                                if (tapTimerRef.current) {
-                                                    clearTimeout(tapTimerRef.current);
+                                                if (tracker.timer) {
+                                                    clearTimeout(tracker.timer);
                                                 }
 
-                                                if (tapCountRef.current >= 2 && flowState) {
+                                                if (tracker.count >= 2 && flowState) {
                                                     // Double-tap on flow data → open delete confirmation
-                                                    tapCountRef.current = 0;
+                                                    tracker.count = 0;
                                                     setDeleteFlowDate(dateStr);
                                                     return;
                                                 }
 
-                                                tapTimerRef.current = setTimeout(() => {
+                                                tracker.timer = setTimeout(() => {
                                                     // Single tap → toggle tooltip
-                                                    if (tapCountRef.current === 1) {
+                                                    if (tracker.count === 1) {
                                                         setSelectedDate(isSelected ? null : dateStr);
                                                     }
-                                                    tapCountRef.current = 0;
+                                                    tracker.count = 0;
                                                 }, 300);
                                             };
 
@@ -910,7 +1079,7 @@ export default function DashboardClient({ user }: DashboardClientProps) {
                                                 <div>
                                                     <p className="font-semibold text-sm text-gray-800 flex items-center gap-1.5">
                                                         <span>{formatDate(period.startDate)}</span>
-                                                        <ArrowRight className="h-3.5 w-3.5 text-gray-500 shrink-0 self-center" />
+                                                        <ArrowRight className="h-3 w-3 text-gray-500 shrink-0 self-center" />
                                                         <span>{period.endDate ? formatDate(period.endDate) : "Ongoing"}</span>
                                                     </p>
                                                     <p className="text-xs text-gray-600 mt-1">

@@ -1,61 +1,47 @@
 "use client"
 
-import { useEffect, useState, ReactNode } from "react"
-import { useRouter } from "next/navigation"
-import { getLockState, setLockState } from "@/lib/passkeyLock"
+import { ReactNode, useSyncExternalStore } from "react"
+import { getLockState } from "@/lib/passkeyLock"
 import { UnlockScreen } from "@/components/UnlockScreen"
 
 type PasskeyGuardProps = {
     children: ReactNode
+    initialUnlocked?: boolean
 }
 
-const TIMEOUT = 5 * 60 * 1000 // 5 minutes
+const subscribe = (callback: () => void) => {
+    if (typeof window === "undefined") return () => {}
+    window.addEventListener("storage", callback)
+    window.addEventListener("terriva-lock-change", callback)
+    return () => {
+        window.removeEventListener("storage", callback)
+        window.removeEventListener("terriva-lock-change", callback)
+    }
+}
 
-export function PasskeyGuard({ children }: PasskeyGuardProps) {
-    const [unlocked, setUnlocked] = useState(false)
-    const [isChecking, setIsChecking] = useState(true)
-    const router = useRouter()
+export function PasskeyGuard({ children, initialUnlocked = false }: PasskeyGuardProps) {
     const isDev = process.env.NODE_ENV === "development"
 
+    const clientUnlocked = useSyncExternalStore(
+        subscribe,
+        () => {
+            if (isDev || initialUnlocked) return true
+            return Boolean(getLockState()?.isUnlocked)
+        },
+        () => isDev || initialUnlocked
+    )
 
-    useEffect(() => {
-        checkLockState()
-    }, [])
-
-    function checkLockState() {
-        const state = getLockState()
-        const isExpired = state && Date.now() - state.unlockedAt > TIMEOUT
-
-        if (isDev) {
-            setUnlocked(true)
-            setIsChecking(false)
-            return
-        }
-
-        if (state?.isUnlocked && !isExpired) {
-            setUnlocked(true)
-            setIsChecking(false)
-        } else {
-            // Clear expired lock
-            if (isExpired) {
-                setLockState({ isUnlocked: false, unlockedAt: 0 })
-            }
-            // Redirect to unlock screen instead of auto-prompting
-            setIsChecking(false)
-        }
-    }
-
-    if (isChecking) {
+    if (!clientUnlocked) {
         return (
-            <div className="flex h-screen items-center justify-center">
-                <div className="text-center">
-                    <video src="/Loader.webm" className="mx-auto w-24 h-24" autoPlay loop muted />
-                </div>
-            </div>
+            <UnlockScreen
+                onUnlock={() => {
+                    if (typeof window !== "undefined") {
+                        window.dispatchEvent(new Event("terriva-lock-change"))
+                    }
+                }}
+            />
         )
     }
-
-    if (!unlocked) return <UnlockScreen onUnlock={() => setUnlocked(true)} />
 
     return <>{children}</>
 }

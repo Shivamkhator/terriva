@@ -3,6 +3,8 @@ import { PasskeyGuard } from "@/components/PasskeyGuard";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { hashEmail } from "@/lib/crypto";
+import { getCachedInsights, getCachedUserPreferences } from "@/lib/userData";
+import { isPasskeyCookieValid } from "@/lib/passkeyCookie";
 import { redirect } from "next/navigation";
 import ProfileClient from "./ProfileClient";
 
@@ -11,38 +13,45 @@ export default async function ProfilePage() {
 
   if (!session) redirect("/login");
 
-  let initialPreferences = {
+  const userId = session.user?.id;
+  const [cachedPrefs, initialInsights, passkeyCount, initialUnlocked] =
+    await Promise.all([
+      userId
+        ? getCachedUserPreferences(userId).catch(() => null)
+        : session.user?.email
+          ? prisma.user
+              .findUnique({
+                where: { emailHash: hashEmail(session.user.email) },
+                select: {
+                  emailNotifications: true,
+                  defaultCycleLength: true,
+                  defaultPeriodLength: true,
+                },
+              })
+              .catch(() => null)
+          : Promise.resolve(null),
+      userId
+        ? getCachedInsights(userId).catch(() => null)
+        : Promise.resolve(null),
+      userId
+        ? prisma.passkey.count({ where: { userId } }).catch(() => 0)
+        : Promise.resolve(0),
+      isPasskeyCookieValid(userId),
+    ]);
+
+  const initialPreferences = cachedPrefs ?? {
     emailNotifications: false,
     defaultCycleLength: 28,
     defaultPeriodLength: 5,
   };
 
-  if (session.user?.id || session.user?.email) {
-    try {
-      const dbUser = await prisma.user.findUnique({
-        where: session.user.id
-          ? { id: session.user.id }
-          : { emailHash: hashEmail(session.user.email!) },
-        select: {
-          emailNotifications: true,
-          defaultCycleLength: true,
-          defaultPeriodLength: true,
-        },
-      });
-
-      if (dbUser) {
-        initialPreferences = dbUser;
-      }
-    } catch (error) {
-      console.error("Failed to preload profile preferences:", error);
-    }
-  }
-
   return (
-    <PasskeyGuard>
+    <PasskeyGuard initialUnlocked={initialUnlocked}>
       <ProfileClient
         user={session.user}
         initialPreferences={initialPreferences}
+        initialInsights={initialInsights}
+        passkeyCount={passkeyCount}
       />
     </PasskeyGuard>
   );

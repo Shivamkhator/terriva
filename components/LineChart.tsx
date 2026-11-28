@@ -41,7 +41,7 @@ export default function LineChart({ data }: Props) {
 
   if (data.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center h-[40svh]">
+      <div className="flex flex-col items-center justify-center h-[230px]">
         <svg
           className="w-12 h-12 text-gray-400 mb-3"
           fill="none"
@@ -110,8 +110,9 @@ export default function LineChart({ data }: Props) {
         duration: 1200,
         from: NaN,
         delay(ctx) {
-          if (ctx.type !== 'data' || (ctx as any).xStarted) return 0;
-          (ctx as any).xStarted = true;
+          const animCtx = ctx as typeof ctx & { xStarted?: boolean };
+          if (ctx.type !== 'data' || animCtx.xStarted) return 0;
+          animCtx.xStarted = true;
           return (ctx.dataIndex ?? 0) * 120;
         },
       },
@@ -123,8 +124,9 @@ export default function LineChart({ data }: Props) {
           return ctx.chart.scales.y.getPixelForValue(0);
         },
         delay(ctx) {
-          if (ctx.type !== 'data' || (ctx as any).yStarted) return 0;
-          (ctx as any).yStarted = true;
+          const animCtx = ctx as typeof ctx & { yStarted?: boolean };
+          if (ctx.type !== 'data' || animCtx.yStarted) return 0;
+          animCtx.yStarted = true;
           return (ctx.dataIndex ?? 0) * 120;
         },
       },
@@ -166,13 +168,8 @@ export default function LineChart({ data }: Props) {
     },
   };
 
-  // Calculate average for insight
-  const avgDuration = values.length > 0
-    ? (values.reduce((sum, val) => sum + val, 0) / values.length).toFixed(1)
-    : 0;
-
   return (
-    <div className="relative h-[40svh] ">
+    <div className="relative h-[230px]">
       <Line data={chartData} options={options} />
     </div>
   );

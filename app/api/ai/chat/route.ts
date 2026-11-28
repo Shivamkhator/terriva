@@ -16,12 +16,16 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
     }
 
-    const user = await prisma.user.findUnique({
-      where: { emailHash: hashEmail(session.user.email!),
- },
-    })
+    let userId = session.user.id
+    if (!userId) {
+      const user = await prisma.user.findUnique({
+        where: { emailHash: hashEmail(session.user.email!) },
+        select: { id: true },
+      })
+      userId = user?.id ?? ""
+    }
 
-    if (!user) {
+    if (!userId) {
       return NextResponse.json({ error: "User not found" }, { status: 404 })
     }
 
@@ -39,7 +43,7 @@ export async function POST(req: Request) {
     }
 
     // Search for relevant data
-    const results = await searchUserData(user.id, question, 7)
+    const results = await searchUserData(userId, question, 7)
 
     const context = results.length > 0
       ? results.map(r => `- ${r.content} (${r.source})`).join("\n")
@@ -57,7 +61,7 @@ export async function POST(req: Request) {
     let conversationContext = ""
     if (conversationHistory && conversationHistory.length > 0) {
       conversationContext = "\n\nPrevious Conversation:\n" + 
-        conversationHistory.map((msg: any) => 
+        conversationHistory.map((msg: { role: string; content: string }) => 
           `${msg.role === 'user' ? 'User' : 'Terriva'}: ${msg.content}`
         ).join("\n")
     }
@@ -117,11 +121,12 @@ Now reply in sweet, friendly human language.
       }))
     })
 
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("=== AI Chat Error ===")
     console.error(error)
 
-    if (error?.status === 429 || error?.message?.includes("quota")) {
+    const err = error as { status?: number; message?: string }
+    if (err?.status === 429 || err?.message?.includes("quota")) {
       return NextResponse.json(
         {
           answer:

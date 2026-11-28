@@ -1,5 +1,5 @@
-import { prisma } from "@/lib/prisma";
 import { authOptions } from "@/lib/auth";
+import { getCachedInsights } from "@/lib/userData";
 import { getServerSession } from "next-auth";
 
 export async function GET() {
@@ -8,9 +8,7 @@ export async function GET() {
     return new Response("Unauthorized", { status: 401 });
   }
 
-  const insights = await prisma.cycleInsight.findUnique({
-    where: { userId: session.user.id },
-  });
+  const insights = await getCachedInsights(session.user.id);
 
   return Response.json(insights);
 }

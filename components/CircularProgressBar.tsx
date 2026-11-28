@@ -1,5 +1,5 @@
 "use client";
-import React, { useState } from 'react';
+import React from 'react';
 import { cn } from "@/lib/utils"
 
 interface AnimatedCircularProgressBarProps {
@@ -133,16 +133,17 @@ export default function CircularProgressBar({ currentDay, periodLength, cycleLen
     return phase || cyclePhases[0];
   }
 
-  const cycleDay = currentDay <= cycleLength ? currentDay : cycleLength;
-  const daysLate = currentDay > cycleLength ? currentDay - cycleLength : 0;
+  const safeDay = Math.max(1, currentDay);
+  const cycleDay = safeDay <= cycleLength ? safeDay : cycleLength;
+  const daysLate = safeDay > cycleLength ? safeDay - cycleLength : 0;
   const phaseInfo = getPhaseInfo(cycleDay);
-  const isLate = currentDay > cycleLength;
+  const isLate = safeDay > cycleLength;
 
   return (
-    <div className="flex items-center justify-center p-8">
+    <div className="flex items-center justify-center py-2">
       <div className="w-full">
 
-        <div className="flex justify-center mb-8">
+        <div className="flex justify-center mb-2">
           <AnimatedCircularProgressBar
             max={cycleLength}
             value={cycleDay}
