@@ -33,11 +33,20 @@ export async function DELETE(
       where: { id },
     })
 
-    const allPeriods = await prisma.period.findMany({
-      where: { userId: session.user.id },
+    const [allPeriods, user] = await Promise.all([
+      prisma.period.findMany({
+        where: { userId: session.user.id },
+      }),
+      prisma.user.findUnique({
+        where: { id: session.user.id },
+        select: { defaultCycleLength: true, defaultPeriodLength: true },
+      }),
+    ]);
+
+    const insights = calculateInsights(allPeriods, {
+      defaultCycleLength: user?.defaultCycleLength,
+      defaultPeriodLength: user?.defaultPeriodLength,
     });
-    
-    const insights = calculateInsights(allPeriods);
 
     if (insights) {
       await prisma.cycleInsight.upsert({
@@ -58,10 +67,7 @@ export async function DELETE(
           totalPeriods: insights.totalPeriods,
         },
       });
-
-    }
-
-    if(allPeriods.length < 2) {
+    } else {
       await prisma.cycleInsight.deleteMany({
         where: { userId: session.user.id },
       });

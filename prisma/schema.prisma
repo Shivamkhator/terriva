@@ -21,7 +21,9 @@ model User {
   sessions Session[]
   passkeys Passkey[]
 
-  emailNotifications Boolean @default(false)
+  emailNotifications  Boolean @default(false)
+  defaultCycleLength  Int     @default(28)
+  defaultPeriodLength Int     @default(5)
   
   periods    Period[]
   dailyFlows DailyFlow[]

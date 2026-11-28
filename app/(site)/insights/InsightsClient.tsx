@@ -63,6 +63,13 @@ export default function InsightsClient({ user }: CycleClientProps) {
 
     const [insights, setInsights] = useState<any>(null);
     const [loadingInsights, setLoadingInsights] = useState<boolean>(true);
+    const [userDefaults, setUserDefaults] = useState<{
+        defaultCycleLength: number;
+        defaultPeriodLength: number;
+    }>({
+        defaultCycleLength: 28,
+        defaultPeriodLength: 5,
+    });
 
     const phaseSuggestions = {
         menstrual: [
@@ -99,8 +106,10 @@ export default function InsightsClient({ user }: CycleClientProps) {
     };
 
     const cycleStats = useMemo(() => {
-        const avgPeriodLength = getAveragePeriodLength(periods);
-        const avgCycleLength = getAverageCycleLength(periods);
+        const avgPeriodLength =
+            getAveragePeriodLength(periods) ?? userDefaults.defaultPeriodLength;
+        const avgCycleLength =
+            getAverageCycleLength(periods) ?? userDefaults.defaultCycleLength;
 
         const lastPeriod = getLastPeriod(periods);
 
@@ -120,7 +129,7 @@ export default function InsightsClient({ user }: CycleClientProps) {
             nextPeriodDate,
             daysUntilNext,
         };
-    }, [periods]);
+    }, [periods, userDefaults]);
 
 
     useEffect(() => {
@@ -145,6 +154,19 @@ export default function InsightsClient({ user }: CycleClientProps) {
                         date: new Date(f.date).toISOString().split('T')[0],
                         intensity: f.intensity,
                     })));
+                }
+
+                // Fetch user cycle defaults
+                const userRes = await fetch('/api/user/me');
+                if (userRes.ok) {
+                    const userText = await userRes.text();
+                    const userData = userText ? JSON.parse(userText) : null;
+                    if (userData) {
+                        setUserDefaults({
+                            defaultCycleLength: userData.defaultCycleLength ?? 28,
+                            defaultPeriodLength: userData.defaultPeriodLength ?? 5,
+                        });
+                    }
                 }
             } catch (error) {
                 console.error('Error loading data:', error);
@@ -235,7 +257,7 @@ export default function InsightsClient({ user }: CycleClientProps) {
         if (!cycleStats.lastPeriod) {
             return {
                 currentDay: 1,
-                totalDays: cycleStats.avgCycleLength ?? 28,
+                totalDays: cycleStats.avgCycleLength ?? userDefaults.defaultCycleLength,
             };
         }
 
@@ -253,9 +275,9 @@ export default function InsightsClient({ user }: CycleClientProps) {
 
         return {
             currentDay: day,
-            totalDays: cycleStats.avgCycleLength ?? 28,
+            totalDays: cycleStats.avgCycleLength ?? userDefaults.defaultCycleLength,
         };
-    }, [cycleStats]);
+    }, [cycleStats, userDefaults]);
 
     function todayKey() {
         return new Date().toISOString().split("T")[0]; // YYYY-MM-DD
@@ -309,10 +331,10 @@ export default function InsightsClient({ user }: CycleClientProps) {
 
         return getCyclePhase(
             currentDay,
-            cycleStats.avgPeriodLength ?? 5,
-            cycleStats.avgCycleLength ?? 28
+            cycleStats.avgPeriodLength ?? userDefaults.defaultPeriodLength,
+            cycleStats.avgCycleLength ?? userDefaults.defaultCycleLength
         );
-    }, [currentDay, cycleStats]);
+    }, [currentDay, cycleStats, insights, userDefaults]);
 
     const dailySuggestion = useMemo(() => {
         if (typeof window === "undefined") return "";
@@ -392,9 +414,9 @@ export default function InsightsClient({ user }: CycleClientProps) {
 
         return isFertileToday(
             currentDay,
-            cycleStats.avgCycleLength ?? 28
+            cycleStats.avgCycleLength ?? userDefaults.defaultCycleLength
         );
-    }, [currentDay, cycleStats]);
+    }, [currentDay, cycleStats, userDefaults]);
 
 
     function getHealthWarnings({
@@ -451,11 +473,11 @@ export default function InsightsClient({ user }: CycleClientProps) {
         if (!cycleStats) return [];
 
         return getHealthWarnings({
-            avgPeriodLength: cycleStats.avgPeriodLength ?? 5,
-            avgCycleLength: cycleStats.avgCycleLength ?? 28,
+            avgPeriodLength: cycleStats.avgPeriodLength ?? userDefaults.defaultPeriodLength,
+            avgCycleLength: cycleStats.avgCycleLength ?? userDefaults.defaultCycleLength,
             dailyFlows,
         });
-    }, [cycleStats, dailyFlows]);
+    }, [cycleStats, dailyFlows, userDefaults]);
 
     if (!cycleStats) {
         return (
@@ -572,7 +594,7 @@ export default function InsightsClient({ user }: CycleClientProps) {
 
                                 <AnimatedCircularProgressBar
                                     currentDay={currentDay}
-                                    periodLength={insights?.avgPeriodLength || 5}
+                                    periodLength={insights?.avgPeriodLength || userDefaults.defaultPeriodLength}
                                     cycleLength={totalDays}
                                 />
                             )}

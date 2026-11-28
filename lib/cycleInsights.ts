@@ -3,8 +3,16 @@ export type CyclePeriod = {
   endDate?: Date | null;
 };
 
-export function calculateInsights(periods: CyclePeriod[]) {
-  if (periods.length < 2) return null;
+export type CycleDefaults = {
+  defaultCycleLength?: number | null;
+  defaultPeriodLength?: number | null;
+};
+
+export function calculateInsights(
+  periods: CyclePeriod[],
+  defaults?: CycleDefaults,
+) {
+  if (periods.length === 0) return null;
 
   const sorted = periods
     .slice()
@@ -26,7 +34,7 @@ export function calculateInsights(periods: CyclePeriod[]) {
       ? Math.round(
           cycleLengths.reduce((a, b) => a + b, 0) / cycleLengths.length,
         )
-      : null;
+      : (defaults?.defaultCycleLength ?? null);
 
   // ---------- Period Lengths (completed only) ----------
   const completed = sorted.filter((p) => p.endDate);
@@ -43,7 +51,7 @@ export function calculateInsights(periods: CyclePeriod[]) {
       ? Math.round(
           periodLengths.reduce((a, b) => a + b, 0) / periodLengths.length,
         )
-      : null;
+      : (defaults?.defaultPeriodLength ?? null);
 
   // ---------- Most Recent Period ----------
   const mostRecent = sorted[sorted.length - 1];
@@ -55,6 +63,10 @@ export function calculateInsights(periods: CyclePeriod[]) {
           mostRecent.startDate.getTime() + avgCycleLength * 24 * 60 * 60 * 1000,
         )
       : null;
+
+  if (avgCycleLength === null && avgPeriodLength === null) {
+    return null;
+  }
 
   return {
     avgCycleLength,

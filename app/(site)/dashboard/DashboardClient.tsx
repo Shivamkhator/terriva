@@ -74,8 +74,6 @@ const FLOW_STATES = [
 export default function DashboardClient({ user }: DashboardClientProps) {
     const [insights, setInsights] = React.useState<any | null>(null);
     const [loadingInsights, setLoadingInsights] = React.useState(true);
-    const [emailEnabled, setEmailEnabled] = React.useState(false);
-    const [savingEmailPref, setSavingEmailPref] = React.useState(false);
     const [flowDate, setFlowDate] = React.useState<Date | undefined>(undefined);
     const [flow, setFlow] = React.useState(1);
     const [openFlowDate, setOpenFlowDate] = React.useState(false);
@@ -179,17 +177,6 @@ export default function DashboardClient({ user }: DashboardClientProps) {
     const sortedPeriods = React.useMemo(() => {
         return [...periods].sort((a, b) => b.startDate.getTime() - a.startDate.getTime());
     }, [periods]);
-
-    useEffect(() => {
-        if (!user?.email) return;
-
-        fetch("/api/user/me")
-            .then(res => res.json())
-            .then(data => {
-                setEmailEnabled(data.emailNotifications);
-            });
-    }, [user]);
-
 
     useEffect(() => {
         let isMounted = true;
@@ -470,53 +457,6 @@ export default function DashboardClient({ user }: DashboardClientProps) {
                         </div>
                     </div>
                 </div>
-                <div className="mb-4 rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 flex items-center justify-between">
-                    <div>
-                        <p className="text-sm font-semibold text-primary">
-                            Email reminders
-                        </p>
-                        <p className="text-xs text-gray-primary">
-                            Get notified before your period starts
-                        </p>
-                    </div>
-                    <button
-                        onClick={async () => {
-                            const next = !emailEnabled;
-                            setEmailEnabled(next);
-                            setSavingEmailPref(true);
-
-                            try {
-                                const res = await fetch("/api/user/email-preference", {
-                                    method: "POST",
-                                    headers: { "Content-Type": "application/json" },
-                                    body: JSON.stringify({ enabled: next }),
-                                });
-
-                                if (!res.ok) {
-                                    // rollback on failure
-                                    setEmailEnabled(!next);
-                                }
-                            } catch {
-                                setEmailEnabled(!next);
-                            } finally {
-                                setSavingEmailPref(false);
-                            }
-                        }}
-                        disabled={savingEmailPref}
-                        className={`relative inline-flex h-6 w-11 items-center rounded-full transition
-    ${emailEnabled ? "bg-primary" : "bg-gray-primary opacity-30"}
-    ${savingEmailPref ? "cursor-not-allowed" : ""}
-  `}
-                    >
-                        <span
-                            className={`inline-block h-4 w-4 transform rounded-full bg-white transition
-      ${emailEnabled ? "translate-x-6" : "translate-x-1"}
-    `}
-                        />
-                    </button>
-
-                </div>
-
 
                 {/* Main Tabs */}
                 <Tabs defaultValue="periods" className="w-full">

@@ -80,7 +80,10 @@ export async function POST(req: NextRequest) {
       where: { userId: user.id },
     });
 
-    const insights = calculateInsights(allPeriods);
+    const insights = calculateInsights(allPeriods, {
+      defaultCycleLength: user.defaultCycleLength,
+      defaultPeriodLength: user.defaultPeriodLength,
+    });
 
     if (insights) {
       await prisma.cycleInsight.upsert({
