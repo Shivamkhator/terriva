@@ -132,6 +132,17 @@
   display: inline-flex;
 }
 
+@media (max-width: 767px) {
+  .jelly-radio--mobile-sm {
+    gap: 4px;
+  }
+
+  .jelly-radio--mobile-sm .jelly-radio__skin {
+    height: 36px;
+    font-size: 12px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .jelly-radio__chip:active .jelly-radio__skin {
     transform: none;

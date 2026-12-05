@@ -159,6 +159,7 @@ const FLOW_STATES = [
   {
     value: 3,
     label: "Heavy",
+    mobileLabel: "High",
     color: "#FCA5AC",
     textColor: "#2A2A2A",
     sliderFill: "#FCA5AC",
@@ -410,6 +411,7 @@ export default function DashboardClient({
             return [...prev, { date: dateStr, intensity: intensityValue }];
           });
           toast.success(isAuto ? "Flow auto-saved" : "Flow saved successfully");
+          router.refresh();
         } else {
           console.error("Failed to save flow");
           toast.error("Failed to save flow");
@@ -421,7 +423,7 @@ export default function DashboardClient({
         setSavingFlow(false);
       }
     },
-    [],
+    [router],
   );
 
   const handleLogFlow = async () => {
@@ -482,6 +484,7 @@ export default function DashboardClient({
           toast.success(
             isAuto ? "Period auto-saved" : "Period saved successfully",
           );
+          router.refresh();
         } else {
           console.error("Failed to save period");
           toast.error("Failed to save period");
@@ -493,7 +496,7 @@ export default function DashboardClient({
         setSavingPeriod(false);
       }
     },
-    [dailyFlows, resetPeriodForm],
+    [dailyFlows, resetPeriodForm, router],
   );
 
   const handleSavePeriod = async () => {
@@ -514,6 +517,7 @@ export default function DashboardClient({
         const newPeriods = periods.filter((p) => p.id !== id);
         setPeriods(newPeriods);
         toast.success("Period deleted");
+        router.refresh();
       } else {
         console.error("Failed to delete period");
         toast.error("Failed to delete period");
@@ -539,6 +543,7 @@ export default function DashboardClient({
         setDailyFlows((prev) => prev.filter((f) => f.date !== dateStr));
         setSelectedDate(null);
         toast.success("Flow data deleted");
+        router.refresh();
       } else {
         console.error("Failed to delete flow");
         toast.error("Failed to delete flow");
@@ -791,6 +796,7 @@ export default function DashboardClient({
                             barge={4}
                             shrink={0.04}
                             ariaLabel="Flow intensity presets"
+                            className="jelly-radio--mobile-sm"
                             value={String(flow)}
                             onChange={(v) => {
                               flowDirtyRef.current = true;

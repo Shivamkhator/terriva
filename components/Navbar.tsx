@@ -107,6 +107,17 @@ export default function Navbar() {
   } | null>(null);
   const activePath =
     pendingNav && pathname === pendingNav.from ? pendingNav.target : pathname;
+
+  React.useEffect(() => {
+    if (!pendingNav) return;
+    if (pathname !== pendingNav.from) {
+      setPendingNav(null);
+      return;
+    }
+    const timer = window.setTimeout(() => setPendingNav(null), 4000);
+    return () => window.clearTimeout(timer);
+  }, [pendingNav, pathname]);
+
   const isActive = (path?: string) => activePath === path;
   const isLoggedIn = status === "authenticated" && !!session;
   const avatarSeed =
@@ -157,7 +168,7 @@ export default function Navbar() {
           icon: (
             <Blobatar
               name={avatarSeed}
-              size={48}
+              size={22}
               traits={{
     shape: [0.11, 0.35, 0.54, 0.933, 0.99],
     "eye.rx": 0.999,
@@ -308,7 +319,7 @@ export default function Navbar() {
               >
                 <Blobatar
                   name={avatarSeed}
-                  size={48}
+                  size={36}
                   traits={{
     shape: [0.11, 0.35, 0.54, 0.933, 0.99],
     "eye.rx": 0.999,

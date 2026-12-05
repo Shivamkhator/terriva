@@ -207,6 +207,7 @@ export default function ProfileClient({
         setSavedCycleLength(data.defaultCycleLength);
         setSavedPeriodLength(data.defaultPeriodLength);
         toast.success("Preferences auto-saved");
+        router.refresh();
       } catch (error) {
         console.error("Error saving cycle defaults:", error);
         toast.error("Something went wrong saving preferences");
@@ -214,7 +215,7 @@ export default function ProfileClient({
         setSavingCycleDefaults(false);
       }
     },
-    [],
+    [router],
   );
 
   // 1-second debounced autosave when cycle or period length changes
@@ -430,6 +431,8 @@ export default function ProfileClient({
                         if (!res.ok) {
                           // rollback on failure
                           setEmailEnabled(!next);
+                        } else {
+                          router.refresh();
                         }
                       } catch {
                         setEmailEnabled(!next);
@@ -471,7 +474,7 @@ export default function ProfileClient({
                 wave
                 waveAmplitude={6}
                 glow
-                resetAfter={0}
+                resetAfter={4000}
                 onHold={handleLogout}
                 onTap={() => toast.info("Hold for 1.2s to logout")}
                 className="w-full"

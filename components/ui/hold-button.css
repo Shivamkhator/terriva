@@ -64,7 +64,7 @@
 
 @media (hover: hover) and (pointer: fine) {
   .hold-button:not(:disabled):hover {
-    background: color-mix(in srgb, var(--hb-bg) 92%, #fff);
+    background: color-mix(in srgb, var(--hb-bg) 92%, var(--hb-fill));
   }
 }
 

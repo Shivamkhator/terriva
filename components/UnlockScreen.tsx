@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import {
@@ -7,7 +7,6 @@ import {
   startAuthentication,
 } from "@simplewebauthn/browser";
 import { getLockState, setLockState } from "@/lib/passkeyLock";
-import { useRef } from "react";
 
 interface UnlockScreenProps {
   onUnlock?: () => void;
@@ -20,6 +19,49 @@ export function UnlockScreen({ onUnlock }: UnlockScreenProps) {
   const router = useRouter();
   const { data: session } = useSession();
   const autoVerifyAttempted = useRef(false);
+
+  const handleVerify = useCallback(async () => {
+    setIsVerifying(true);
+    try {
+      const res = await fetch("/api/passkey/auth/options", {
+        method: "POST",
+      });
+
+      const options = await res.json();
+
+      if (!options?.challenge) {
+        setIsVerifying(false);
+        return;
+      }
+
+      const assertion = await startAuthentication({ optionsJSON: options });
+
+      const verifyRes = await fetch("/api/passkey/auth/verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(assertion),
+      });
+
+      if (verifyRes.ok) {
+        setLockState({
+          isUnlocked: true,
+          unlockedAt: Date.now(),
+          userId: session?.user?.id,
+        });
+        if (onUnlock) {
+          onUnlock();
+        } else {
+          router.refresh();
+        }
+      } else {
+        await verifyRes.text();
+        setIsVerifying(false);
+      }
+    } catch (error) {
+      console.error("Passkey verification error:", error);
+      setIsVerifying(false);
+    }
+  }, [onUnlock, router, session?.user?.id]);
 
   useEffect(() => {
     const lock = getLockState();
@@ -34,31 +76,37 @@ export function UnlockScreen({ onUnlock }: UnlockScreenProps) {
   }, [onUnlock, router]);
 
   useEffect(() => {
-    checkPasskeys();
-  }, []);
+    let active = true;
 
-  async function checkPasskeys() {
-    try {
-      const res = await fetch("/api/passkey/check");
-      const data = await res.json();
-      setHasPasskeys(data.hasPasskeys);
-      const lock = getLockState();
+    async function checkPasskeys() {
+      try {
+        const res = await fetch("/api/passkey/check");
+        const data = await res.json();
+        if (!active) return;
+        setHasPasskeys(data.hasPasskeys);
+        const lock = getLockState();
 
-      if (
-        data.hasPasskeys &&
-        !lock?.isUnlocked &&
-        !autoVerifyAttempted.current
-      ) {
-        autoVerifyAttempted.current = true;
-        await handleVerify();
+        if (
+          data.hasPasskeys &&
+          !lock?.isUnlocked &&
+          !autoVerifyAttempted.current
+        ) {
+          autoVerifyAttempted.current = true;
+          await handleVerify();
+        }
+      } catch (error) {
+        console.error("Failed to check passkeys:", error);
+        if (active) setHasPasskeys(false);
+      } finally {
+        if (active) setIsLoading(false);
       }
-    } catch (error) {
-      console.error("Failed to check passkeys:", error);
-      setHasPasskeys(false);
-    } finally {
-      setIsLoading(false);
     }
-  }
+
+    void checkPasskeys();
+    return () => {
+      active = false;
+    };
+  }, [handleVerify]);
 
   async function handleCreate() {
     setIsVerifying(true);
@@ -94,54 +142,11 @@ export function UnlockScreen({ onUnlock }: UnlockScreenProps) {
           router.refresh();
         }
       } else {
-        const err = await verifyRes.text();
+        await verifyRes.text();
         setIsVerifying(false);
       }
     } catch (error) {
       console.error("Passkey creation error:", error);
-      setIsVerifying(false);
-    }
-  }
-
-  async function handleVerify() {
-    setIsVerifying(true);
-    try {
-      const res = await fetch("/api/passkey/auth/options", {
-        method: "POST",
-      });
-
-      const options = await res.json();
-
-      if (!options?.challenge) {
-        setIsVerifying(false);
-        return;
-      }
-
-      const assertion = await startAuthentication({ optionsJSON: options });
-
-      const verifyRes = await fetch("/api/passkey/auth/verify", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(assertion),
-      });
-
-      if (verifyRes.ok) {
-        setLockState({
-          isUnlocked: true,
-          unlockedAt: Date.now(),
-          userId: session?.user?.id,
-        });
-        if (onUnlock) {
-          onUnlock();
-        } else {
-          router.refresh();
-        }
-      } else {
-        const err = await verifyRes.text();
-        setIsVerifying(false);
-      }
-    } catch (error) {
-      console.error("Passkey verification error:", error);
       setIsVerifying(false);
     }
   }
