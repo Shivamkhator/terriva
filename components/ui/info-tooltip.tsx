@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Info } from "lucide-react";
 
 type InfoTooltipProps = {
@@ -17,16 +18,86 @@ export function InfoTooltip({
   placement = "top",
 }: InfoTooltipProps) {
   const [open, setOpen] = useState(false);
+  const [coords, setCoords] = useState<{ top: number; left: number } | null>(
+    null,
+  );
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const tooltipRef = useRef<HTMLDivElement>(null);
 
-  const alignClass =
-    align === "left"
-      ? "left-0"
-      : align === "center"
-        ? "left-1/2 -translate-x-1/2"
-        : "right-0";
+  useLayoutEffect(() => {
+    if (!open) {
+      setCoords(null);
+      return;
+    }
 
-  const placementClass =
-    placement === "bottom" ? "top-full mt-1.5" : "bottom-full mb-1.5";
+    const updatePosition = () => {
+      const triggerEl = triggerRef.current;
+      const tooltipEl = tooltipRef.current;
+      if (!triggerEl || !tooltipEl) return;
+
+      const triggerRect = triggerEl.getBoundingClientRect();
+      const tooltipRect = tooltipEl.getBoundingClientRect();
+      const margin = 12;
+      const gap = 6;
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+
+      let left =
+        align === "left"
+          ? triggerRect.left
+          : align === "center"
+            ? triggerRect.left + triggerRect.width / 2 - tooltipRect.width / 2
+            : triggerRect.right - tooltipRect.width;
+
+      left = Math.max(
+        margin,
+        Math.min(left, vw - tooltipRect.width - margin),
+      );
+
+      const topAbove = triggerRect.top - tooltipRect.height - gap;
+      const topBelow = triggerRect.bottom + gap;
+
+      let top: number;
+      if (placement === "bottom") {
+        top =
+          topBelow + tooltipRect.height <= vh - margin || topAbove < margin
+            ? topBelow
+            : topAbove;
+      } else {
+        top =
+          topAbove >= margin || topBelow + tooltipRect.height > vh - margin
+            ? topAbove
+            : topBelow;
+      }
+
+      top = Math.max(margin, Math.min(top, vh - tooltipRect.height - margin));
+      setCoords({ top, left });
+    };
+
+    updatePosition();
+    window.addEventListener("resize", updatePosition);
+    window.addEventListener("scroll", updatePosition, true);
+    return () => {
+      window.removeEventListener("resize", updatePosition);
+      window.removeEventListener("scroll", updatePosition, true);
+    };
+  }, [open, align, placement, label, text]);
+
+  useEffect(() => {
+    if (!open) return;
+
+    const handlePointerDown = (event: PointerEvent) => {
+      const target = event.target as Node | null;
+      if (triggerRef.current && target && !triggerRef.current.contains(target)) {
+        setOpen(false);
+      }
+    };
+
+    document.addEventListener("pointerdown", handlePointerDown);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+    };
+  }, [open]);
 
   return (
     <div
@@ -35,6 +106,7 @@ export function InfoTooltip({
       onMouseLeave={() => setOpen(false)}
     >
       <button
+        ref={triggerRef}
         type="button"
         aria-label={label}
         onClick={() => setOpen((prev) => !prev)}
@@ -45,15 +117,24 @@ export function InfoTooltip({
         <Info className="h-3 w-3" />
       </button>
 
-      {open && (
-        <div
-          role="tooltip"
-          className={`absolute ${placementClass} w-60 rounded-xl border border-pink-100 bg-white p-3 text-xs text-gray-600 shadow-lg z-50 leading-relaxed ${alignClass}`}
-        >
-          <p className="font-semibold text-primary mb-1">{label}</p>
-          <p>{text}</p>
-        </div>
-      )}
+      {open &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            ref={tooltipRef}
+            role="tooltip"
+            style={
+              coords
+                ? { top: coords.top, left: coords.left }
+                : { top: -9999, left: -9999, visibility: "hidden" }
+            }
+            className="fixed z-[100] w-60 max-w-[calc(100vw-24px)] rounded-xl border border-pink-100 bg-white p-3 text-xs text-gray-600 shadow-lg leading-relaxed pointer-events-none"
+          >
+            <p className="font-semibold text-primary mb-1">{label}</p>
+            <p>{text}</p>
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }

@@ -128,7 +128,13 @@ interface Period {
 const FLOW_STATES = [
   { value: 0, label: "None", color: "#", textColor: "#2A2A2A" },
   { value: 1, label: "Light", color: "#E9D5E1", textColor: "#2A2A2A" },
-  { value: 2, label: "Medium", color: "#FBBBCE", textColor: "#2A2A2A" },
+  {
+    value: 2,
+    label: "Medium",
+    mobileLabel: "Mid",
+    color: "#FBBBCE",
+    textColor: "#2A2A2A",
+  },
   { value: 3, label: "Heavy", color: "#FCA5AC", textColor: "#2A2A2A" },
 ];
 
@@ -756,7 +762,18 @@ export default function DashboardClient({
                                   className="text-xs sm:text-sm font-semibold truncate block"
                                   style={{ color: f.textColor }}
                                 >
-                                  {f.label}
+                                  {"mobileLabel" in f && f.mobileLabel ? (
+                                    <>
+                                      <span className="md:hidden">
+                                        {f.mobileLabel}
+                                      </span>
+                                      <span className="hidden md:inline">
+                                        {f.label}
+                                      </span>
+                                    </>
+                                  ) : (
+                                    f.label
+                                  )}
                                 </span>
                               </button>
                             ))}
@@ -1114,6 +1131,12 @@ export default function DashboardClient({
                           {hasInfo && (
                             <div
                               className={`absolute bottom-full mb-2 bg-gray-900 text-white text-xs rounded-lg px-3 py-1.5 whitespace-nowrap z-10 pointer-events-auto transition-opacity items-center gap-2 ${
+                                date.getDay() <= 1
+                                  ? "left-0"
+                                  : date.getDay() >= 5
+                                    ? "right-0"
+                                    : "left-1/2 -translate-x-1/2"
+                              } ${
                                 isSelected
                                   ? "flex opacity-100"
                                   : "hidden group-hover:flex"
@@ -1142,7 +1165,15 @@ export default function DashboardClient({
                               )}
 
                               {/* Small arrow pointing down */}
-                              <div className="absolute top-full left-1/2 -translate-x-1/2 -mt-px">
+                              <div
+                                className={`absolute top-full -mt-px ${
+                                  date.getDay() <= 1
+                                    ? "left-4"
+                                    : date.getDay() >= 5
+                                      ? "right-4"
+                                      : "left-1/2 -translate-x-1/2"
+                                }`}
+                              >
                                 <div className="border-4 border-transparent border-t-gray-900" />
                               </div>
                             </div>

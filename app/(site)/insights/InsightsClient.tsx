@@ -228,6 +228,9 @@ export default function InsightsClient({
   const [loadingInsights, setLoadingInsights] = useState<boolean>(
     initialInsights === undefined,
   );
+  const [loadingPeriods, setLoadingPeriods] = useState<boolean>(
+    initialPeriods === undefined,
+  );
   const [userDefaults, setUserDefaults] = useState<{
     defaultCycleLength: number;
     defaultPeriodLength: number;
@@ -316,6 +319,8 @@ export default function InsightsClient({
         }
       } catch (error) {
         console.error("Error loading data:", error);
+      } finally {
+        setLoadingPeriods(false);
       }
     };
     loadData();
@@ -668,7 +673,7 @@ export default function InsightsClient({
           <TabsContents>
             {/* TAB 1: INSIGHTS */}
             <TabsContent value="insights">
-              {loadingInsights ? (
+              {loadingInsights || loadingPeriods ? (
                 <div className="flex flex-col bg-white/80 backdrop-blur-sm border-pink-100 rounded-2xl p-4 md:p-6">
                   <div className="flex flex-col items-center justify-center h-[60svh]">
                     <video
@@ -678,6 +683,22 @@ export default function InsightsClient({
                       loop
                       muted
                     />
+                  </div>
+                </div>
+              ) : !insights || periods.length === 0 ? (
+                <div className="flex flex-col bg-white/80 backdrop-blur-sm border border-pink-100 rounded-2xl p-4 md:p-6">
+                  <div className="flex flex-col items-center justify-center h-[45svh]">
+                    <Activity className="h-12 w-12 text-pink-500 mb-4" />
+                    <p className="text-gray-500 text-lg">No insights yet.</p>
+                    <p className="text-gray-400 text-sm text-center mt-1 mb-4">
+                      Log your periods in Dashboard to unlock cycle insights.
+                    </p>
+                    <Button
+                      onClick={() => router.push("/dashboard")}
+                      className="bg-primary text-white"
+                    >
+                      Go to Dashboard
+                    </Button>
                   </div>
                 </div>
               ) : (
