@@ -292,13 +292,7 @@ export default function ProfileClient({
               </div>
             </div>
 
-            <Button
-              onClick={() => router.push("/dashboard")}
-              className="bg-white/20 hover:bg-white/30 text-white font-medium h-10 flex items-center gap-2"
-            >
-              Dashboard
-              <ChevronRightIcon className="hidden md:block h-4 w-4" />
-            </Button>
+            
           </div>
         </div>
 

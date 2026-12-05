@@ -151,7 +151,7 @@ export default function Navbar() {
           icon: (
             <Blobatar
               name={avatarSeed}
-              size={36}
+              size={42}
               traits={{
     shape: [0.11, 0.35, 0.54, 0.933, 0.99],
     "eye.rx": 0.999,
@@ -291,7 +291,7 @@ export default function Navbar() {
               >
                 <Blobatar
                   name={avatarSeed}
-                  size={36}
+                  size={42}
                   traits={{
     shape: [0.11, 0.35, 0.54, 0.933, 0.99],
     "eye.rx": 0.999,
