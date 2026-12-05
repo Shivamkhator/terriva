@@ -1,9 +1,9 @@
 .gooey-nav {
-  --gn-pad: 6px;
+  --gn-pad: 8px;
   --gn-gap: 6px;
   --gn-font: 14px;
   --gn-x: 18px;
-  --gn-y: 9px;
+  --gn-y: 12px;
   position: relative;
   display: inline-flex;
   max-width: 100%;
@@ -12,15 +12,15 @@
 }
 
 .gooey-nav--sm {
-  --gn-pad: 5px;
+  --gn-pad: 6px;
   --gn-gap: 4px;
   --gn-font: 13px;
-  --gn-x: 13px;
-  --gn-y: 7px;
+  --gn-x: 16px;
+  --gn-y: 8px;
 }
 
 .gooey-nav--lg {
-  --gn-pad: 7px;
+  --gn-pad: 8px;
   --gn-gap: 6px;
   --gn-font: 16px;
   --gn-x: 20px;

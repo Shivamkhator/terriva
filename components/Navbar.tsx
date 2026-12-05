@@ -305,13 +305,13 @@ export default function Navbar() {
           nowrap
           color="rgba(255, 255, 255, 0.2)"
           activeTextColor="rgba(0, 0, 0,0.75)"
-          colors={["#0000000"]}
+          colors={["rgba(255, 255, 255,0.8)"]}
           particleCount={12}
           spread={50}
-          animationTime={240}
+          animationTime={420}
           timeVariance={220}
-          gooeyness={0.5}
-          wobble={0.5}
+          gooeyness={0.66}
+          wobble={0.66}
           hoverEffect={false}
           className="[&_.gooey-nav__icon_svg]:w-[22px] [&_.gooey-nav__icon_svg]:h-[22px]"
           style={{
@@ -322,10 +322,10 @@ export default function Navbar() {
               "0 20px 25px -5px rgba(0, 0, 0, 0.15), 0 8px 10px -6px rgba(0, 0, 0, 0.1)",
             "--gn-ink": "rgba(255, 255, 255, 0.5)",
             "--gn-muted": "rgba(255, 255, 255, 0.5)",
-            "--gn-pad": "8px",
-            "--gn-gap": "4px",
-            "--gn-x": "11px",
-            "--gn-y": "11px",
+            "--gn-pad": "12px",
+            "--gn-gap": "6px",
+            "--gn-x": "16px",
+            "--gn-y": "12px",
           }}
         />
       </div>
