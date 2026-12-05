@@ -10,7 +10,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
-import { Slider } from "@/components/ui/slider";
+import JellyRadio from "@/components/ui/jelly-radio";
+import WakeSlider from "@/components/ui/wake-slider";
 import {
   ChevronDown,
   ChevronRightIcon,
@@ -126,16 +127,43 @@ interface Period {
 }
 
 const FLOW_STATES = [
-  { value: 0, label: "None", color: "#", textColor: "#2A2A2A" },
-  { value: 1, label: "Light", color: "#E9D5E1", textColor: "#2A2A2A" },
+  {
+    value: 0,
+    label: "None",
+    color: "#",
+    textColor: "#2A2A2A",
+    sliderFill: "#64748b",
+    sliderTrack: "#e2e8f0",
+    sliderCrest: "#2f4f4f",
+  },
+  {
+    value: 1,
+    label: "Light",
+    color: "#E9D5E1",
+    textColor: "#2A2A2A",
+    sliderFill: "#E9D5E1",
+    sliderTrack: "#ffffff",
+    sliderCrest: "#c084ac",
+  },
   {
     value: 2,
     label: "Medium",
     mobileLabel: "Mid",
     color: "#FBBBCE",
     textColor: "#2A2A2A",
+    sliderFill: "#FBBBCE",
+    sliderTrack: "#ffffff",
+    sliderCrest: "#f472b6",
   },
-  { value: 3, label: "Heavy", color: "#FCA5AC", textColor: "#2A2A2A" },
+  {
+    value: 3,
+    label: "Heavy",
+    color: "#FCA5AC",
+    textColor: "#2A2A2A",
+    sliderFill: "#FCA5AC",
+    sliderTrack: "#ffffff",
+    sliderCrest: "#e11d48",
+  },
 ];
 
 export default function DashboardClient({
@@ -727,57 +755,73 @@ export default function DashboardClient({
                       </div>
 
                       <div className="space-y-3">
-                        <div className="bg-linear-to-r from-pink-50 to-purple-50 rounded-xl p-6 border-2 border-pink-100">
-                          <Slider
-                            value={[flow]}
+                        <div className="bg-linear-to-r from-pink-50 to-purple-50 rounded-xl p-4 sm:p-6 border-2 border-pink-100 space-y-4">
+                          <WakeSlider
+                            value={flow}
                             min={0}
                             max={3}
                             step={1}
-                            onValueChange={([v]) => {
-                              if (v != null) {
-                                flowDirtyRef.current = true;
-                                setFlow(v);
-                              }
+                            bars={22}
+                            autoBars
+                            height={60}
+                            restHeight={20}
+                            gap={4}
+                            fillColor={
+                              FLOW_STATES[flow]?.sliderFill ?? "#FBBBCE"
+                            }
+                            trackColor={
+                              FLOW_STATES[flow]?.sliderTrack ?? "#ffffff"
+                            }
+                            crestColor={
+                              FLOW_STATES[flow]?.sliderCrest ?? "#f472b6"
+                            }
+                            ariaLabel="Flow intensity"
+                            onChange={(v) => {
+                              flowDirtyRef.current = true;
+                              setFlow(v);
                             }}
-                            className="cursor-pointer mb-6"
                           />
-                          <div className="grid grid-cols-4 gap-1.5 sm:gap-3 mt-2 w-full">
-                            {FLOW_STATES.map((f) => (
-                              <button
-                                key={f.value}
-                                onClick={() => {
-                                  flowDirtyRef.current = true;
-                                  setFlow(f.value);
-                                }}
-                                className={`w-full py-2 px-1 sm:px-3 rounded-lg border-2 text-center transition-all duration-200 ${
-                                  flow === f.value
-                                    ? "border-pink-400 scale-[1.03]"
-                                    : "border-gray-200 hover:border-pink-200"
-                                }`}
-                                style={{
-                                  backgroundColor: f.color,
-                                }}
-                              >
-                                <span
-                                  className="text-xs sm:text-sm font-semibold truncate block"
-                                  style={{ color: f.textColor }}
-                                >
-                                  {"mobileLabel" in f && f.mobileLabel ? (
-                                    <>
-                                      <span className="md:hidden">
-                                        {f.mobileLabel}
-                                      </span>
-                                      <span className="hidden md:inline">
-                                        {f.label}
-                                      </span>
-                                    </>
-                                  ) : (
-                                    f.label
-                                  )}
-                                </span>
-                              </button>
-                            ))}
-                          </div>
+                          <JellyRadio
+                            fullWidth
+                            size="md"
+                            gap={6}
+                            radius={12}
+                            swell={0.12}
+                            barge={4}
+                            shrink={0.04}
+                            ariaLabel="Flow intensity presets"
+                            value={String(flow)}
+                            onChange={(v) => {
+                              flowDirtyRef.current = true;
+                              setFlow(Number(v));
+                            }}
+                            items={FLOW_STATES.map((f) => ({
+                              value: String(f.value),
+                              label:
+                                "mobileLabel" in f && f.mobileLabel ? (
+                                  <>
+                                    <span className="md:hidden">
+                                      {f.mobileLabel}
+                                    </span>
+                                    <span className="hidden md:inline">
+                                      {f.label}
+                                    </span>
+                                  </>
+                                ) : (
+                                  f.label
+                                ),
+                              chipColor:
+                                f.value === 0 ? "#ffffff" : f.color,
+                              activeColor:
+                                f.value === 0 ? "#2f4f4f" : f.color,
+                              textColor: f.textColor,
+                              activeTextColor:
+                                f.value === 0 ? "#ffffff" : f.textColor,
+                              borderColor: "#e5e7eb",
+                              activeBorderColor:
+                                f.value === 0 ? "#2f4f4f" : "#f472b6",
+                            }))}
+                          />
                         </div>
                       </div>
 

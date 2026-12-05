@@ -30,7 +30,8 @@ import {
 } from "lucide-react";
 import { clearLockState } from "@/lib/passkeyLock";
 import { Button } from "@/components/ui/button";
-import { Slider } from "@/components/ui/slider";
+import JellyRadio from "@/components/ui/jelly-radio";
+import WakeSlider from "@/components/ui/wake-slider";
 import { InfoTooltip } from "@/components/ui/info-tooltip";
 import type { SerializedCycleInsight } from "@/lib/userData";
 
@@ -47,7 +48,6 @@ type ProfileClientProps = {
 
 const CYCLE_PRESETS = [26, 28, 30, 32, 35];
 const PERIOD_PRESETS = [3, 4, 5, 6, 7];
-const AVATAR_TRAITS = { shape: [0.1, 0.35] };
 
 // Worldwide clinical norms (ACOG)
 const SAFE_CYCLE_MIN = 21;
@@ -125,7 +125,8 @@ export default function ProfileClient({
   const [savingCycleDefaults, setSavingCycleDefaults] = useState(false);
   const autosaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const avatarSeed = user?.email || user?.id || "terriva-user";
+  const avatarSeed =
+    user?.email?.trim().toLowerCase() || user?.id || "terriva-user";
 
   useEffect(() => {
     if (initialPreferences || !user?.email) {
@@ -272,7 +273,6 @@ export default function ProfileClient({
                 name={avatarSeed}
                 size={60}
                 background={false}
-                traits={AVATAR_TRAITS}
                 className="shrink-0"
                 alt="Your Terriva avatar"
               />
@@ -545,13 +545,22 @@ export default function ProfileClient({
                       <Minus className="h-3 w-3" />
                     </Button>
 
-                    <Slider
-                      value={[Math.min(45, Math.max(21, cycleLength))]}
+                    <WakeSlider
+                      value={Math.min(45, Math.max(21, cycleLength))}
                       min={21}
                       max={45}
                       step={1}
-                      onValueChange={([v]) => v != null && setCycleLength(v)}
-                      className="cursor-pointer"
+                      bars={18}
+                      autoBars
+                      height={56}
+                      restHeight={18}
+                      gap={3}
+                      fillColor="#2f4f4f"
+                      trackColor="#f3d5e3"
+                      crestColor="#ec4899"
+                      ariaLabel="Cycle length"
+                      className="flex-1 min-w-0"
+                      onChange={(v) => setCycleLength(v)}
                     />
 
                     <Button
@@ -567,22 +576,28 @@ export default function ProfileClient({
                     </Button>
                   </div>
 
-                  <div className="grid grid-cols-5 gap-2 w-full">
-                    {CYCLE_PRESETS.map((preset) => (
-                      <button
-                        key={preset}
-                        type="button"
-                        onClick={() => setCycleLength(preset)}
-                        className={`w-full py-1.5 rounded-lg text-xs font-semibold border transition text-center cursor-pointer ${
-                          cycleLength === preset
-                            ? "bg-primary text-white border-primary"
-                            : "bg-white text-gray-primary border-pink-200 hover:border-pink-400"
-                        }`}
-                      >
-                        {preset}d
-                      </button>
-                    ))}
-                  </div>
+                  <JellyRadio
+                    fullWidth
+                    size="md"
+                    gap={4}
+                    radius={10}
+                    swell={0.12}
+                    barge={3}
+                    shrink={0.04}
+                    ariaLabel="Cycle length presets"
+                    chipColor="#ffffff"
+                    textColor="#5a5a5a"
+                    activeColor="#2f4f4f"
+                    activeTextColor="#ffffff"
+                    borderColor="#fbcfe8"
+                    activeBorderColor="#2f4f4f"
+                    value={String(cycleLength)}
+                    onChange={(v) => setCycleLength(Number(v))}
+                    items={CYCLE_PRESETS.map((preset) => ({
+                      value: String(preset),
+                      label: `${preset}d`,
+                    }))}
+                  />
                 </div>
 
                 {/* Period Length */}
@@ -623,13 +638,22 @@ export default function ProfileClient({
                       <Minus className="h-3 w-3" />
                     </Button>
 
-                    <Slider
-                      value={[Math.min(10, Math.max(2, periodLength))]}
+                    <WakeSlider
+                      value={Math.min(10, Math.max(2, periodLength))}
                       min={2}
                       max={10}
                       step={1}
-                      onValueChange={([v]) => v != null && setPeriodLength(v)}
-                      className="cursor-pointer"
+                      bars={18}
+                      autoBars
+                      height={56}
+                      restHeight={18}
+                      gap={3}
+                      fillColor="#2f4f4f"
+                      trackColor="#f3d5e3"
+                      crestColor="#ec4899"
+                      ariaLabel="Period length"
+                      className="flex-1 min-w-0"
+                      onChange={(v) => setPeriodLength(v)}
                     />
 
                     <Button
@@ -647,22 +671,28 @@ export default function ProfileClient({
                     </Button>
                   </div>
 
-                  <div className="grid grid-cols-5 gap-2 w-full">
-                    {PERIOD_PRESETS.map((preset) => (
-                      <button
-                        key={preset}
-                        type="button"
-                        onClick={() => setPeriodLength(preset)}
-                        className={`w-full py-1.5 rounded-lg text-xs font-semibold border transition text-center cursor-pointer ${
-                          periodLength === preset
-                            ? "bg-primary text-white border-primary"
-                            : "bg-white text-gray-primary border-pink-200 hover:border-pink-400"
-                        }`}
-                      >
-                        {preset}d
-                      </button>
-                    ))}
-                  </div>
+                  <JellyRadio
+                    fullWidth
+                    size="md"
+                    gap={4}
+                    radius={10}
+                    swell={0.12}
+                    barge={3}
+                    shrink={0.04}
+                    ariaLabel="Period length presets"
+                    chipColor="#ffffff"
+                    textColor="#5a5a5a"
+                    activeColor="#2f4f4f"
+                    activeTextColor="#ffffff"
+                    borderColor="#fbcfe8"
+                    activeBorderColor="#2f4f4f"
+                    value={String(periodLength)}
+                    onChange={(v) => setPeriodLength(Number(v))}
+                    items={PERIOD_PRESETS.map((preset) => ({
+                      value: String(preset),
+                      label: `${preset}d`,
+                    }))}
+                  />
                 </div>
 
                 {/* Reserved fixed-height slot so card height never shifts */}

@@ -4,11 +4,12 @@ import * as React from "react";
 import { JSX } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useSession, signIn } from "next-auth/react";
 import { Blobatar } from "@blobatar/react";
 import { ChartAreaIcon } from "lucide-react";
 import { usePWAInstall } from "@/hooks/usePWAInstall";
+import GooeyNav from "@/components/ui/gooey-nav";
 import {
   NavigationMenu,
   NavigationMenuItem,
@@ -23,8 +24,6 @@ interface NavItem {
   icon: JSX.Element;
   onClick?: () => void | Promise<void>;
 }
-
-const AVATAR_TRAITS = { shape: [0.1, 0.35] };
 
 const ICONS = {
   home: (
@@ -99,11 +98,14 @@ const ICONS = {
 export default function Navbar() {
   const { data: session, status } = useSession();
   const pathname = usePathname();
+  const router = useRouter();
   const { canInstall, install } = usePWAInstall();
   const isActive = (path?: string) => pathname === path;
   const isLoggedIn = status === "authenticated" && !!session;
   const avatarSeed =
-    session?.user?.email || session?.user?.id || "terriva-user";
+    session?.user?.email?.trim().toLowerCase() ||
+    session?.user?.id ||
+    "terriva-user";
 
   const navItems: NavItem[] = [
     { id: "home", path: "/", label: "Home", icon: ICONS.home },
@@ -133,8 +135,10 @@ export default function Navbar() {
   ];
 
   const visibleItems = isLoggedIn ? navItems : guestItems;
-  // Omit Home text link on desktop because the logo links to /
-  const desktopItems = visibleItems.filter((item) => item.id !== "home");
+  // Omit Home (logo links to /) and Login (rendered on the right side) on desktop
+  const desktopItems = visibleItems.filter(
+    (item) => item.id !== "home" && item.id !== "login",
+  );
 
   const baseMobileItems: NavItem[] = isLoggedIn
     ? [
@@ -148,7 +152,6 @@ export default function Navbar() {
               name={avatarSeed}
               size={24}
               background={false}
-              traits={AVATAR_TRAITS}
               alt="Profile"
             />
           ),
@@ -168,6 +171,36 @@ export default function Navbar() {
         },
       ]
     : baseMobileItems;
+
+  const mobileActiveIndex = visbleMobileItems.findIndex(
+    (item) => item.path && isActive(item.path),
+  );
+
+  const mobileGooeyItems = visbleMobileItems.map((item) => ({
+    id: item.id,
+    ariaLabel: item.label,
+    href: item.path || undefined,
+    icon:
+      item.id === "profile"
+        ? item.icon
+        : React.cloneElement(item.icon, {
+            width: 22,
+            height: 22,
+            strokeWidth: isActive(item.path) ? 2.1 : 1.7,
+          }),
+    onClick: () => {
+      if (item.onClick) {
+        void item.onClick();
+        return;
+      }
+      if (item.id === "home" && typeof window !== "undefined") {
+        sessionStorage.setItem("terriva_home_redirect_done", "true");
+      }
+      if (item.path) {
+        router.push(item.path);
+      }
+    },
+  }));
 
   return (
     <>
@@ -254,7 +287,6 @@ export default function Navbar() {
                   name={avatarSeed}
                   size={30}
                   background={false}
-                  traits={AVATAR_TRAITS}
                   alt="Profile"
                 />
               </Link>
@@ -263,52 +295,40 @@ export default function Navbar() {
         </nav>
       </div>
 
-      <nav className="md:hidden gap-4 fixed bottom-6 left-1/2 -translate-x-1/2 h-16 px-2 bg-primary backdrop-blur-xl rounded-full border border-black/30 shadow-xl z-99 flex justify-around items-center">
-        {visbleMobileItems.map((item) => {
-          const active = isActive(item.path);
-          const itemClass =
-            "relative flex flex-col items-center justify-center w-12 h-12";
-
-          const content = (
-            <>
-              {active && (
-                <span className="absolute inset-0 bg-white/20 rounded-full scale-100 transition-transform duration-300 -z-10" />
-              )}
-
-              <div
-                className={`transition-all duration-300 ${active ? "text-white" : "text-white/50"}`}
-              >
-                {item.id === "profile"
-                  ? item.icon
-                  : React.cloneElement(item.icon, {
-                      width: active ? 24 : 22,
-                      height: active ? 24 : 22,
-                      strokeWidth: active ? 2 : 1.5,
-                    })}
-              </div>
-            </>
-          );
-
-          return item.onClick ? (
-            <button key={item.id} onClick={item.onClick} className={itemClass}>
-              {content}
-            </button>
-          ) : (
-            <Link
-              key={item.id}
-              href={item.path}
-              onClick={() => {
-                if (item.id === "home" && typeof window !== "undefined") {
-                  sessionStorage.setItem("terriva_home_redirect_done", "true");
-                }
-              }}
-              className={itemClass}
-            >
-              {content}
-            </Link>
-          );
-        })}
-      </nav>
+      <div className="md:hidden fixed bottom-6 left-1/2 -translate-x-1/2 z-99 w-max max-w-[calc(100vw-24px)]">
+        <GooeyNav
+          items={mobileGooeyItems}
+          activeIndex={mobileActiveIndex}
+          theme="dark"
+          size="md"
+          frame
+          nowrap
+          color="rgba(255, 255, 255, 0.2)"
+          activeTextColor="rgba(0, 0, 0,0.75)"
+          colors={["#0000000"]}
+          particleCount={12}
+          spread={50}
+          animationTime={240}
+          timeVariance={220}
+          gooeyness={0.5}
+          wobble={0.5}
+          hoverEffect={false}
+          className="[&_.gooey-nav__icon_svg]:w-[22px] [&_.gooey-nav__icon_svg]:h-[22px]"
+          style={{
+            "--gn-frame": "rgba(47, 79, 79, 0.94)",
+            "--gn-frame-edge": "rgba(0, 0, 0, 0.3)",
+            "--gn-frame-highlight": "rgba(255, 255, 255, 0.08)",
+            "--gn-frame-shadow":
+              "0 20px 25px -5px rgba(0, 0, 0, 0.15), 0 8px 10px -6px rgba(0, 0, 0, 0.1)",
+            "--gn-ink": "rgba(255, 255, 255, 0.5)",
+            "--gn-muted": "rgba(255, 255, 255, 0.5)",
+            "--gn-pad": "8px",
+            "--gn-gap": "4px",
+            "--gn-x": "11px",
+            "--gn-y": "11px",
+          }}
+        />
+      </div>
     </>
   );
 }

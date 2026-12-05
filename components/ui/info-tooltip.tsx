@@ -18,17 +18,11 @@ export function InfoTooltip({
   placement = "top",
 }: InfoTooltipProps) {
   const [open, setOpen] = useState(false);
-  const [coords, setCoords] = useState<{ top: number; left: number } | null>(
-    null,
-  );
   const triggerRef = useRef<HTMLButtonElement>(null);
   const tooltipRef = useRef<HTMLDivElement>(null);
 
   useLayoutEffect(() => {
-    if (!open) {
-      setCoords(null);
-      return;
-    }
+    if (!open) return;
 
     const updatePosition = () => {
       const triggerEl = triggerRef.current;
@@ -71,7 +65,9 @@ export function InfoTooltip({
       }
 
       top = Math.max(margin, Math.min(top, vh - tooltipRect.height - margin));
-      setCoords({ top, left });
+      tooltipEl.style.top = `${top}px`;
+      tooltipEl.style.left = `${left}px`;
+      tooltipEl.style.visibility = "visible";
     };
 
     updatePosition();
@@ -123,11 +119,7 @@ export function InfoTooltip({
           <div
             ref={tooltipRef}
             role="tooltip"
-            style={
-              coords
-                ? { top: coords.top, left: coords.left }
-                : { top: -9999, left: -9999, visibility: "hidden" }
-            }
+            style={{ top: -9999, left: -9999, visibility: "hidden" }}
             className="fixed z-[100] w-60 max-w-[calc(100vw-24px)] rounded-xl border border-pink-100 bg-white p-3 text-xs text-gray-600 shadow-lg leading-relaxed pointer-events-none"
           >
             <p className="font-semibold text-primary mb-1">{label}</p>
