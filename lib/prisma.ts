@@ -7,15 +7,15 @@ const globalForPrisma = globalThis as unknown as {
 };
 
 // Use your environment variable
-const pool = new Pool({ 
+const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
-  ssl: { rejectUnauthorized: false }
+  ssl: { rejectUnauthorized: false },
 });
 const adapter = new PrismaPg(pool);
 
 export const prisma =
-  globalForPrisma.prisma ?? 
-  new PrismaClient({ 
+  globalForPrisma.prisma ??
+  new PrismaClient({
     adapter, // THIS IS THE KEY REQUIREMENT IN V7
   });
 

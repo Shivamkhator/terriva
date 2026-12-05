@@ -17,9 +17,7 @@ export default function RootLayout({
     <>
       <Navbar />
       {/* <ThemeToggle /> */}
-      <div className="md:mt-16">
-        {children}
-      </div>
+      <div className="md:mt-16">{children}</div>
     </>
   );
 }

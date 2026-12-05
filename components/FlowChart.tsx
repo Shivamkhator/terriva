@@ -1,4 +1,4 @@
-'use client';
+"use client";
 
 import {
   Chart as ChartJS,
@@ -8,16 +8,10 @@ import {
   Tooltip,
   Legend,
   ChartOptions,
-} from 'chart.js';
-import { Bar } from 'react-chartjs-2';
+} from "chart.js";
+import { Bar } from "react-chartjs-2";
 
-ChartJS.register(
-  CategoryScale,
-  LinearScale,
-  BarElement,
-  Tooltip,
-  Legend
-);
+ChartJS.register(CategoryScale, LinearScale, BarElement, Tooltip, Legend);
 
 type MonthlyFlowData = {
   month: string;
@@ -31,7 +25,6 @@ interface Props {
 }
 
 export default function FlowChart({ data }: Props) {
-
   if (data.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center flex-1 min-h-[260px]">
@@ -53,11 +46,11 @@ export default function FlowChart({ data }: Props) {
     );
   }
 
-  const labels = data.map(item => {
-    const date = new Date(item.month + '-01');
-    return date.toLocaleDateString('en-US', {
-      month: 'short',
-      year: 'numeric',
+  const labels = data.map((item) => {
+    const date = new Date(item.month + "-01");
+    return date.toLocaleDateString("en-US", {
+      month: "short",
+      year: "numeric",
     });
   });
 
@@ -65,100 +58,98 @@ export default function FlowChart({ data }: Props) {
     labels,
     datasets: [
       {
-        label: 'Light',
-        data: data.map(d => d.light),
-        backgroundColor: '#FBCFE8', // soft pink
+        label: "Light",
+        data: data.map((d) => d.light),
+        backgroundColor: "#FBCFE8", // soft pink
         borderRadius: 6,
-        stack: 'flow',
+        stack: "flow",
       },
       {
-        label: 'Medium',
-        data: data.map(d => d.medium),
-        backgroundColor: '#F472B6', // rose
+        label: "Medium",
+        data: data.map((d) => d.medium),
+        backgroundColor: "#F472B6", // rose
         borderRadius: 6,
-        stack: 'flow',
+        stack: "flow",
       },
       {
-        label: 'Heavy',
-        data: data.map(d => d.heavy),
-        backgroundColor: '#BE185D', // deep pink
+        label: "Heavy",
+        data: data.map((d) => d.heavy),
+        backgroundColor: "#BE185D", // deep pink
         borderRadius: 6,
-        stack: 'flow',
+        stack: "flow",
       },
     ],
   };
 
-const options: ChartOptions<'bar'> = {
-  responsive: true,
-  maintainAspectRatio: false,
+  const options: ChartOptions<"bar"> = {
+    responsive: true,
+    maintainAspectRatio: false,
 
-  animation: {
-    duration: 1200,
-    easing: 'easeOutQuart',
-    delay: (context) => {
-      // stagger bars nicely
-      return context.dataIndex * 120 + context.datasetIndex * 80;
-    },
-  },
-
-  transitions: {
-    active: {
-      animation: {
-        duration: 300,
-        easing: 'easeOutCubic',
+    animation: {
+      duration: 1200,
+      easing: "easeOutQuart",
+      delay: (context) => {
+        // stagger bars nicely
+        return context.dataIndex * 120 + context.datasetIndex * 80;
       },
     },
-  },
 
-  plugins: {
-    legend: {
-      position: 'top',
-      labels: {
-        usePointStyle: true,
-        font: {
-          size: 13,
-          weight: 'bold',
+    transitions: {
+      active: {
+        animation: {
+          duration: 300,
+          easing: "easeOutCubic",
         },
       },
     },
-    tooltip: {
-      backgroundColor: 'rgba(0,0,0,0.85)',
-      padding: 12,
-      animation: {
-        duration: 200,
-        easing: 'easeOutCubic',
-      },
-      callbacks: {
-        label: ctx =>
-          `${ctx.dataset.label}: ${ctx.parsed.y} days`,
-      },
-    },
-  },
 
-  scales: {
-    x: {
-      stacked: true,
-      grid: {
-        display: false,
+    plugins: {
+      legend: {
+        position: "top",
+        labels: {
+          usePointStyle: true,
+          font: {
+            size: 13,
+            weight: "bold",
+          },
+        },
+      },
+      tooltip: {
+        backgroundColor: "rgba(0,0,0,0.85)",
+        padding: 12,
+        animation: {
+          duration: 200,
+          easing: "easeOutCubic",
+        },
+        callbacks: {
+          label: (ctx) => `${ctx.dataset.label}: ${ctx.parsed.y} days`,
+        },
       },
     },
-    y: {
-      stacked: true,
-      beginAtZero: true,
-      ticks: {
-        stepSize: 1,
-      },
-      grid: {
-        color: 'rgba(0,0,0,0.05)',
-      },
-    },
-  },
-};
 
+    scales: {
+      x: {
+        stacked: true,
+        grid: {
+          display: false,
+        },
+      },
+      y: {
+        stacked: true,
+        beginAtZero: true,
+        ticks: {
+          stepSize: 1,
+        },
+        grid: {
+          color: "rgba(0,0,0,0.05)",
+        },
+      },
+    },
+  };
 
   return (
-      <div className="relative flex-1 min-h-[260px] w-full">
-        <Bar data={chartData} options={options} />
-      </div>
+    <div className="relative flex-1 min-h-[260px] w-full">
+      <Bar data={chartData} options={options} />
+    </div>
   );
 }

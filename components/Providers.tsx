@@ -11,11 +11,11 @@ interface ProvidersProps {
   defaultTheme?: string;
 }
 
-export default function Providers({ 
-  children, 
-  attribute = "class", 
-  enableSystem = false, 
-  defaultTheme = "light" 
+export default function Providers({
+  children,
+  attribute = "class",
+  enableSystem = false,
+  defaultTheme = "light",
 }: ProvidersProps) {
   return (
     <SessionProvider>
@@ -25,7 +25,7 @@ export default function Providers({
         defaultTheme={defaultTheme}
         disableTransitionOnChange={false}
       > */}
-        {children}
+      {children}
       {/* </ThemeProvider> */}
     </SessionProvider>
   );

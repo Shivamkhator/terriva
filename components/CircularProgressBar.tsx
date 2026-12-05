@@ -1,15 +1,15 @@
 "use client";
-import React from 'react';
-import { cn } from "@/lib/utils"
+import React from "react";
+import { cn } from "@/lib/utils";
 
 interface AnimatedCircularProgressBarProps {
-  max?: number
-  min?: number
-  value: number
-  gaugePrimaryColor: string
-  gaugeSecondaryColor: string
-  className?: string
-  children?: React.ReactNode
+  max?: number;
+  min?: number;
+  value: number;
+  gaugePrimaryColor: string;
+  gaugeSecondaryColor: string;
+  className?: string;
+  children?: React.ReactNode;
 }
 
 function AnimatedCircularProgressBar({
@@ -21,9 +21,9 @@ function AnimatedCircularProgressBar({
   className,
   children,
 }: AnimatedCircularProgressBarProps) {
-  const circumference = 2 * Math.PI * 45
-  const percentPx = circumference / 100
-  const currentPercent = Math.round(((value - min) / (max - min)) * 100)
+  const circumference = 2 * Math.PI * 45;
+  const percentPx = circumference / 100;
+  const currentPercent = Math.round(((value - min) / (max - min)) * 100);
 
   return (
     <div
@@ -105,31 +105,55 @@ function AnimatedCircularProgressBar({
         {children}
       </div>
     </div>
-  )
+  );
 }
 
-
-
-export default function CircularProgressBar({ currentDay, periodLength, cycleLength }: {
-  currentDay: number; periodLength: number; cycleLength: number;
+export default function CircularProgressBar({
+  currentDay,
+  periodLength,
+  cycleLength,
+}: {
+  currentDay: number;
+  periodLength: number;
+  cycleLength: number;
 }) {
-
   const mensesEnd = periodLength;
   const ovulationDay = cycleLength - 14;
   const ovulationStart = ovulationDay - 1;
   const ovulationEnd = ovulationDay + 1;
   const follicularLength = Math.max(ovulationStart - mensesEnd, 0);
 
-
   const cyclePhases = [
-    { name: "Menses", days: Array.from({ length: periodLength }, (_, i) => i + 1), color: "rgb(239 68 68)" },
-    { name: "Follicular", days: Array.from({ length: follicularLength}, (_, i) => i + 1 + mensesEnd), color: "rgb(236 72 153)" },
-    { name: "Ovulation", days: [ovulationStart, ovulationDay, ovulationEnd], color: "rgb(168 85 247)" },
-    { name: "Luteal", days: Array.from({ length: cycleLength - ovulationEnd }, (_, i) => i + 1 + ovulationEnd), color: "rgb(79 70 229)" },
+    {
+      name: "Menses",
+      days: Array.from({ length: periodLength }, (_, i) => i + 1),
+      color: "rgb(239 68 68)",
+    },
+    {
+      name: "Follicular",
+      days: Array.from(
+        { length: follicularLength },
+        (_, i) => i + 1 + mensesEnd,
+      ),
+      color: "rgb(236 72 153)",
+    },
+    {
+      name: "Ovulation",
+      days: [ovulationStart, ovulationDay, ovulationEnd],
+      color: "rgb(168 85 247)",
+    },
+    {
+      name: "Luteal",
+      days: Array.from(
+        { length: cycleLength - ovulationEnd },
+        (_, i) => i + 1 + ovulationEnd,
+      ),
+      color: "rgb(79 70 229)",
+    },
   ];
 
   function getPhaseInfo(day: number) {
-    const phase = cyclePhases.find(p => p.days.includes(day));
+    const phase = cyclePhases.find((p) => p.days.includes(day));
     return phase || cyclePhases[0];
   }
 
@@ -142,7 +166,6 @@ export default function CircularProgressBar({ currentDay, periodLength, cycleLen
   return (
     <div className="flex items-center justify-center py-2">
       <div className="w-full">
-
         <div className="flex justify-center mb-2">
           <AnimatedCircularProgressBar
             max={cycleLength}
@@ -163,8 +186,10 @@ export default function CircularProgressBar({ currentDay, periodLength, cycleLen
                 </>
               ) : (
                 <>
-
-                  <div className="text-lg font-medium mt-2" style={{ color: phaseInfo.color }}>
+                  <div
+                    className="text-lg font-medium mt-2"
+                    style={{ color: phaseInfo.color }}
+                  >
                     {phaseInfo.name} Phase
                   </div>
                   <div className="text-4xl font-bold text-gray-800">
@@ -178,7 +203,6 @@ export default function CircularProgressBar({ currentDay, periodLength, cycleLen
             </div>
           </AnimatedCircularProgressBar>
         </div>
-
       </div>
     </div>
   );

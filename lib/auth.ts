@@ -1,4 +1,3 @@
-
 import { type NextAuthOptions } from "next-auth";
 import GoogleProvider from "next-auth/providers/google";
 import EmailProvider from "next-auth/providers/email";
@@ -9,10 +8,9 @@ import { prisma } from "@/lib/prisma";
 export const authOptions: NextAuthOptions = {
   adapter: EncryptedPrismaAdapter(),
   secret: process.env.NEXTAUTH_SECRET,
-  debug: process.env.NODE_ENV === "development", 
+  debug: process.env.NODE_ENV === "development",
   useSecureCookies: process.env.NODE_ENV === "production",
   providers: [
-
     // 1) Email magic link
     EmailProvider({
       maxAge: 10 * 60, // 10 minutes
@@ -139,7 +137,6 @@ export const authOptions: NextAuthOptions = {
       },
     }),
 
-
     // 2) Google OAuth
     GoogleProvider({
       clientId: process.env.GOOGLE_CLIENT_ID!,
@@ -168,17 +165,16 @@ export const authOptions: NextAuthOptions = {
       },
     },
   },
-    callbacks: {
-      async signIn({ user, account, profile}) {
-        delete user.image
-        return true
-      },
-      async session({ session, token }) {
-        if (session.user && token.sub) {
-          session.user.id = token.sub // ✅ ALWAYS EXISTS
-        }
-        return session
-      },
+  callbacks: {
+    async signIn({ user, account, profile }) {
+      delete user.image;
+      return true;
     },
-
-  };
+    async session({ session, token }) {
+      if (session.user && token.sub) {
+        session.user.id = token.sub; // ✅ ALWAYS EXISTS
+      }
+      return session;
+    },
+  },
+};

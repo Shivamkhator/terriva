@@ -5,7 +5,6 @@ export function periodReminderEmail({
   name: string;
   daysLeft: number;
 }) {
-
   const appName = "Terriva";
   return `
   

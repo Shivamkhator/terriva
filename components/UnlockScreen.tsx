@@ -1,143 +1,148 @@
-"use client"
-import { useState, useEffect } from "react"
-import { useRouter } from "next/navigation"
-import { useSession } from "next-auth/react"
-import { startRegistration, startAuthentication } from "@simplewebauthn/browser"
-import { getLockState, setLockState } from "@/lib/passkeyLock"
-import { useRef } from "react"
+"use client";
+import { useState, useEffect } from "react";
+import { useRouter } from "next/navigation";
+import { useSession } from "next-auth/react";
+import {
+  startRegistration,
+  startAuthentication,
+} from "@simplewebauthn/browser";
+import { getLockState, setLockState } from "@/lib/passkeyLock";
+import { useRef } from "react";
 
 interface UnlockScreenProps {
-  onUnlock?: () => void
+  onUnlock?: () => void;
 }
 
 export function UnlockScreen({ onUnlock }: UnlockScreenProps) {
-  const [isVerifying, setIsVerifying] = useState(false)
-  const [hasPasskeys, setHasPasskeys] = useState<boolean | null>(null)
-  const [isLoading, setIsLoading] = useState(true)
-  const router = useRouter()
-  const { data: session } = useSession()
-  const autoVerifyAttempted = useRef(false)
-  
+  const [isVerifying, setIsVerifying] = useState(false);
+  const [hasPasskeys, setHasPasskeys] = useState<boolean | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const router = useRouter();
+  const { data: session } = useSession();
+  const autoVerifyAttempted = useRef(false);
 
   useEffect(() => {
-    const lock = getLockState()
+    const lock = getLockState();
 
     if (lock?.isUnlocked) {
       if (onUnlock) {
-        onUnlock()
+        onUnlock();
       } else {
-        router.refresh()
+        router.refresh();
       }
     }
-  }, [onUnlock, router])
+  }, [onUnlock, router]);
 
   useEffect(() => {
-    checkPasskeys()
-  }, [])
+    checkPasskeys();
+  }, []);
 
   async function checkPasskeys() {
     try {
-      const res = await fetch("/api/passkey/check")
-      const data = await res.json()
-      setHasPasskeys(data.hasPasskeys)
-      const lock = getLockState()
+      const res = await fetch("/api/passkey/check");
+      const data = await res.json();
+      setHasPasskeys(data.hasPasskeys);
+      const lock = getLockState();
 
-      if (data.hasPasskeys && !lock?.isUnlocked && !autoVerifyAttempted.current) {
+      if (
+        data.hasPasskeys &&
+        !lock?.isUnlocked &&
+        !autoVerifyAttempted.current
+      ) {
         autoVerifyAttempted.current = true;
-        await handleVerify()
+        await handleVerify();
       }
     } catch (error) {
-      console.error("Failed to check passkeys:", error)
-      setHasPasskeys(false)
+      console.error("Failed to check passkeys:", error);
+      setHasPasskeys(false);
     } finally {
-      setIsLoading(false)
+      setIsLoading(false);
     }
   }
 
   async function handleCreate() {
-    setIsVerifying(true)
+    setIsVerifying(true);
     try {
       const res = await fetch("/api/passkey/register/options", {
         method: "POST",
-      })
+      });
 
-      const options = await res.json()
+      const options = await res.json();
 
       if (!options?.challenge) {
-        setIsVerifying(false)
-        return
+        setIsVerifying(false);
+        return;
       }
 
-      const attestation = await startRegistration({ optionsJSON: options })
+      const attestation = await startRegistration({ optionsJSON: options });
 
       const verifyRes = await fetch("/api/passkey/register/verify", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(attestation),
-      })
+      });
 
       if (verifyRes.ok) {
         setLockState({
           isUnlocked: true,
           unlockedAt: Date.now(),
-          userId: session?.user?.id
-        })
+          userId: session?.user?.id,
+        });
         if (onUnlock) {
-          onUnlock()
+          onUnlock();
         } else {
-          router.refresh()
+          router.refresh();
         }
       } else {
-        const err = await verifyRes.text()
-        setIsVerifying(false)
+        const err = await verifyRes.text();
+        setIsVerifying(false);
       }
     } catch (error) {
-      console.error("Passkey creation error:", error)
-      setIsVerifying(false)
+      console.error("Passkey creation error:", error);
+      setIsVerifying(false);
     }
   }
 
   async function handleVerify() {
-    setIsVerifying(true)
+    setIsVerifying(true);
     try {
       const res = await fetch("/api/passkey/auth/options", {
         method: "POST",
-      })
+      });
 
-      const options = await res.json()
+      const options = await res.json();
 
       if (!options?.challenge) {
-        setIsVerifying(false)
-        return
+        setIsVerifying(false);
+        return;
       }
 
-      const assertion = await startAuthentication({ optionsJSON: options })
+      const assertion = await startAuthentication({ optionsJSON: options });
 
       const verifyRes = await fetch("/api/passkey/auth/verify", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(assertion),
-      })
+      });
 
       if (verifyRes.ok) {
         setLockState({
           isUnlocked: true,
           unlockedAt: Date.now(),
-          userId: session?.user?.id
-        })
+          userId: session?.user?.id,
+        });
         if (onUnlock) {
-          onUnlock()
+          onUnlock();
         } else {
-          router.refresh()
+          router.refresh();
         }
       } else {
-        const err = await verifyRes.text()
-        setIsVerifying(false)
+        const err = await verifyRes.text();
+        setIsVerifying(false);
       }
     } catch (error) {
-      console.error("Passkey verification error:", error)
-      setIsVerifying(false)
-
+      console.error("Passkey verification error:", error);
+      setIsVerifying(false);
     }
   }
 
@@ -145,10 +150,16 @@ export function UnlockScreen({ onUnlock }: UnlockScreenProps) {
     return (
       <div className="flex h-screen items-center justify-center">
         <div className="text-center">
-          <video src="/Loader.webm" className="mx-auto w-16 h-16" autoPlay loop muted />
+          <video
+            src="/Loader.webm"
+            className="mx-auto w-16 h-16"
+            autoPlay
+            loop
+            muted
+          />
         </div>
       </div>
-    )
+    );
   }
 
   return (
@@ -186,5 +197,5 @@ export function UnlockScreen({ onUnlock }: UnlockScreenProps) {
         </div>
       </div>
     </div>
-  )
+  );
 }

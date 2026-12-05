@@ -21,11 +21,13 @@ export default function SignInPage() {
 
     sessionStorage.setItem("tmail", email);
 
-    const res = await signIn("email", { email, redirect: false, callbackUrl: "/" });
+    const res = await signIn("email", {
+      email,
+      redirect: false,
+      callbackUrl: "/",
+    });
 
-    router.push(
-      "/check-email"
-    );
+    router.push("/check-email");
     setStatus("sent");
   };
 
@@ -59,7 +61,7 @@ export default function SignInPage() {
     "https://images.pexels.com/photos/12714815/pexels-photo-12714815.jpeg?auto=compress&cs=tinysrgb&w=1200",
     "https://images.pexels.com/photos/289586/pexels-photo-289586.jpeg?auto=compress&cs=tinysrgb&w=1200",
     "https://images.pexels.com/photos/27178124/pexels-photo-27178124.jpeg?auto=compress&cs=tinysrgb&w=1200",
-    "https://images.pexels.com/photos/710743/pexels-photo-710743.jpeg?auto=compress&cs=tinysrgb&w=1200"
+    "https://images.pexels.com/photos/710743/pexels-photo-710743.jpeg?auto=compress&cs=tinysrgb&w=1200",
   ];
 
   const rand = new Date().getDay();
@@ -104,7 +106,10 @@ export default function SignInPage() {
               </a>
               <h1 className="text-2xl font-bold text-action">
                 Log in to
-                <TypewriterEffectSmooth words={words} className="flex justify-center" />
+                <TypewriterEffectSmooth
+                  words={words}
+                  className="flex justify-center"
+                />
               </h1>
             </header>
 
@@ -144,9 +149,7 @@ export default function SignInPage() {
             {/* Divider */}
             <div className="mt-6 mb-4 flex items-center gap-2 w-[90%] mx-auto">
               <span className="h-px flex-1 bg-gray-primary" />
-              <span className="text-xs uppercase text-gray-primary">
-                Or
-              </span>
+              <span className="text-xs uppercase text-gray-primary">Or</span>
               <span className="h-px flex-1 bg-gray-primary" />
             </div>
 
@@ -173,7 +176,8 @@ export default function SignInPage() {
             </div>
 
             <p className="text-center text-sm text-gray-primary mt-4">
-              First time here? Just log in;<br />
+              First time here? Just log in;
+              <br />
               We’ll take care of everything 🌿
             </p>
           </div>

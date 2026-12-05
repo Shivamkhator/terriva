@@ -75,9 +75,10 @@ function writeEmailLockCookie(locked: boolean) {
 }
 
 const subscribeEmailLock = (callback: () => void) => {
-  if (typeof window === "undefined") return () => { };
+  if (typeof window === "undefined") return () => {};
   window.addEventListener("terriva-email-lock-change", callback);
-  return () => window.removeEventListener("terriva-email-lock-change", callback);
+  return () =>
+    window.removeEventListener("terriva-email-lock-change", callback);
 };
 
 function formatDate(dateStr?: string | null) {
@@ -279,9 +280,7 @@ export default function ProfileClient({
                 <div className="mb-1 text-2xl md:text-3xl font-semibold">
                   Profile
                 </div>
-                <p className="opacity-70 text-sm">
-                  {user?.email || ""}
-                </p>
+                <p className="opacity-70 text-sm">{user?.email || ""}</p>
               </div>
             </div>
 
@@ -389,12 +388,21 @@ export default function ProfileClient({
                   <button
                     type="button"
                     onClick={() => writeEmailLockCookie(!emailLocked)}
-                    title={emailLocked ? "Unlock reminder toggle" : "Lock reminder toggle"}
-                    aria-label={emailLocked ? "Unlock reminder toggle" : "Lock reminder toggle"}
-                    className={`inline-flex items-center justify-center h-8 w-8 rounded-full border transition cursor-pointer ${emailLocked
+                    title={
+                      emailLocked
+                        ? "Unlock reminder toggle"
+                        : "Lock reminder toggle"
+                    }
+                    aria-label={
+                      emailLocked
+                        ? "Unlock reminder toggle"
+                        : "Lock reminder toggle"
+                    }
+                    className={`inline-flex items-center justify-center h-8 w-8 rounded-full border transition cursor-pointer ${
+                      emailLocked
                         ? "bg-primary/10 border-primary/30 text-primary"
                         : "bg-white border-gray-200 text-gray-400 hover:text-gray-600"
-                      }`}
+                    }`}
                   >
                     {emailLocked ? (
                       <Lock className="h-3 w-3" />
@@ -514,10 +522,11 @@ export default function ProfileClient({
                       />
                     </div>
                     <span
-                      className={`px-3 py-0.5 rounded-full bg-white border text-sm font-bold whitespace-nowrap ${isCycleOutOfRange
+                      className={`px-3 py-0.5 rounded-full bg-white border text-sm font-bold whitespace-nowrap ${
+                        isCycleOutOfRange
                           ? "border-red-300 text-red-600"
                           : "border-pink-200 text-primary"
-                        }`}
+                      }`}
                     >
                       {cycleLength} days
                     </span>
@@ -564,10 +573,11 @@ export default function ProfileClient({
                         key={preset}
                         type="button"
                         onClick={() => setCycleLength(preset)}
-                        className={`w-full py-1.5 rounded-lg text-xs font-semibold border transition text-center cursor-pointer ${cycleLength === preset
+                        className={`w-full py-1.5 rounded-lg text-xs font-semibold border transition text-center cursor-pointer ${
+                          cycleLength === preset
                             ? "bg-primary text-white border-primary"
                             : "bg-white text-gray-primary border-pink-200 hover:border-pink-400"
-                          }`}
+                        }`}
                       >
                         {preset}d
                       </button>
@@ -590,10 +600,11 @@ export default function ProfileClient({
                       />
                     </div>
                     <span
-                      className={`px-3 py-0.5 rounded-full bg-white border text-sm font-bold whitespace-nowrap ${isPeriodOutOfRange
+                      className={`px-3 py-0.5 rounded-full bg-white border text-sm font-bold whitespace-nowrap ${
+                        isPeriodOutOfRange
                           ? "border-red-300 text-red-600"
                           : "border-pink-200 text-primary"
-                        }`}
+                      }`}
                     >
                       {periodLength} {periodLength === 1 ? "day" : "days"}
                     </span>
@@ -625,7 +636,9 @@ export default function ProfileClient({
                       type="button"
                       variant="outline"
                       size="icon"
-                      onClick={() => setPeriodLength((v) => Math.min(15, v + 1))}
+                      onClick={() =>
+                        setPeriodLength((v) => Math.min(15, v + 1))
+                      }
                       disabled={periodLength >= 15}
                       className="h-8 w-8 rounded-full border-pink-200 bg-white shrink-0 disabled:bg-gray-100 disabled:text-gray-400 disabled:opacity-100"
                       aria-label="Increase period length"
@@ -640,10 +653,11 @@ export default function ProfileClient({
                         key={preset}
                         type="button"
                         onClick={() => setPeriodLength(preset)}
-                        className={`w-full py-1.5 rounded-lg text-xs font-semibold border transition text-center cursor-pointer ${periodLength === preset
+                        className={`w-full py-1.5 rounded-lg text-xs font-semibold border transition text-center cursor-pointer ${
+                          periodLength === preset
                             ? "bg-primary text-white border-primary"
                             : "bg-white text-gray-primary border-pink-200 hover:border-pink-400"
-                          }`}
+                        }`}
                       >
                         {preset}d
                       </button>
@@ -661,7 +675,8 @@ export default function ProfileClient({
                           {rangeWarningTitle}
                         </p>
                         <p className="mt-0.5">
-                          Are you sure? If this pattern is constant, kindly contact a doctor.
+                          Are you sure? If this pattern is constant, kindly
+                          contact a doctor.
                         </p>
                       </div>
                     </div>
@@ -669,7 +684,8 @@ export default function ProfileClient({
                     <div className="w-full rounded-xl border border-emerald-200 bg-emerald-50/70 px-4 py-2.5 flex items-center gap-2 text-xs text-emerald-700">
                       <ShieldCheck className="h-4 w-4 text-emerald-600 shrink-0" />
                       <span>
-                        Within typical clinical range (21–35d cycle · 2–7d period).
+                        Within typical clinical range (21–35d cycle · 2–7d
+                        period).
                       </span>
                     </div>
                   )}

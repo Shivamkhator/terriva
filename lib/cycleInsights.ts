@@ -102,7 +102,6 @@ export function getAveragePeriodLength(periods: CyclePeriod[]): number | null {
   return Math.round(lengths.reduce((a, b) => a + b, 0) / lengths.length);
 }
 
-
 // AVERAGE CYCLE LENGTH (start → next start)
 export function getAverageCycleLength(periods: CyclePeriod[]): number | null {
   if (periods.length < 2) return null;
@@ -140,7 +139,7 @@ export function getNextPeriodDate(
   return next;
 }
 
-// DAYS UNTIL NEXT PERIOD 
+// DAYS UNTIL NEXT PERIOD
 export function getDaysUntilNextPeriod(
   nextPeriodDate: Date | null,
 ): number | null {
