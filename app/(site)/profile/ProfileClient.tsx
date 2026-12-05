@@ -32,6 +32,7 @@ import {
 } from "lucide-react";
 import { clearLockState } from "@/lib/passkeyLock";
 import { Button } from "@/components/ui/button";
+import HoldButton from "@/components/ui/hold-button";
 import JellyRadio from "@/components/ui/jelly-radio";
 import WakeSlider from "@/components/ui/wake-slider";
 import { InfoTooltip } from "@/components/ui/info-tooltip";
@@ -459,15 +460,33 @@ export default function ProfileClient({
             </div>
 
             <div className="pt-2 border-t border-pink-100">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={handleLogout}
-                className="w-full h-11 border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700 font-medium cursor-pointer"
+              <HoldButton
+                doneLabel="Logging out..."
+                icon={<LogOut className="h-4 w-4" />}
+                doneIcon={<LogOut className="h-4 w-4" />}
+                backgroundColor="#fef2f2"
+                fillColor="#dc2626"
+                textColor="#dc2626"
+                fillTextColor="#ffffff"
+                size="md"
+                radius={12}
+                fillDirection="right"
+                holdTime={1200}
+                releaseTime={200}
+                pressScale={0.97}
+                wave
+                waveAmplitude={6}
+                glow
+                resetAfter={0}
+                onHold={handleLogout}
+                onTap={() => toast.info("Hold for 1.2s to logout")}
+                className="w-full"
+                style={{
+                  "--hb-shadow": "inset 0 0 0 1px #fecaca",
+                }}
               >
-                <LogOut className="h-4 w-4 mr-2" />
-                Logout
-              </Button>
+                Hold to logout
+              </HoldButton>
             </div>
           </div>
 
