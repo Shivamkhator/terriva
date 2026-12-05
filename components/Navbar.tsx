@@ -101,7 +101,13 @@ export default function Navbar() {
   const pathname = usePathname();
   const router = useRouter();
   const { canInstall, install } = usePWAInstall();
-  const isActive = (path?: string) => pathname === path;
+  const [pendingNav, setPendingNav] = React.useState<{
+    from: string;
+    target: string;
+  } | null>(null);
+  const activePath =
+    pendingNav && pathname === pendingNav.from ? pendingNav.target : pathname;
+  const isActive = (path?: string) => activePath === path;
   const isLoggedIn = status === "authenticated" && !!session;
   const avatarSeed =
     session?.user?.email?.trim().toLowerCase() ||
@@ -151,7 +157,7 @@ export default function Navbar() {
           icon: (
             <Blobatar
               name={avatarSeed}
-              size={42}
+              size={48}
               traits={{
     shape: [0.11, 0.35, 0.54, 0.933, 0.99],
     "eye.rx": 0.999,
@@ -182,30 +188,34 @@ export default function Navbar() {
     (item) => item.path && isActive(item.path),
   );
 
+  React.useEffect(() => {
+    const routes = isLoggedIn
+      ? ["/", "/dashboard", "/insights", "/profile"]
+      : ["/"];
+    for (const route of routes) {
+      if (route !== pathname) {
+        router.prefetch(route);
+      }
+    }
+  }, [router, isLoggedIn, pathname]);
+
   const mobileGooeyItems = visbleMobileItems.map((item) => ({
     id: item.id,
     ariaLabel: item.label,
-    href: item.path || undefined,
+    href: item.onClick ? undefined : item.path || undefined,
     icon:
       item.id === "profile"
         ? item.icon
         : React.cloneElement(item.icon, {
-            width: 22,
-            height: 22,
+            width: 24,
+            height: 24,
             strokeWidth: isActive(item.path) ? 2.1 : 1.7,
           }),
-    onClick: () => {
-      if (item.onClick) {
-        void item.onClick();
-        return;
-      }
-      if (item.id === "home" && typeof window !== "undefined") {
-        sessionStorage.setItem("terriva_home_redirect_done", "true");
-      }
-      if (item.path) {
-        router.push(item.path);
-      }
-    },
+    onClick: item.onClick
+      ? () => {
+          void item.onClick?.();
+        }
+      : undefined,
   }));
 
   return (
@@ -220,6 +230,7 @@ export default function Navbar() {
                 if (typeof window !== "undefined") {
                   sessionStorage.setItem("terriva_home_redirect_done", "true");
                 }
+                setPendingNav({ from: pathname, target: "/" });
               }}
             >
               <Image src="/Terriva.png" alt="Home" width={36} height={36} />
@@ -233,6 +244,9 @@ export default function Navbar() {
                       <NavigationMenuLink asChild>
                         <Link
                           href={item.path}
+                          onClick={() =>
+                            setPendingNav({ from: pathname, target: item.path })
+                          }
                           className={`flex items-center justify-center gap-2 transition-all hover:text-white ${
                             isActive(item.path)
                               ? "text-white border-b py-1 border-white font-medium"
@@ -283,6 +297,9 @@ export default function Navbar() {
                 href="/profile"
                 aria-label="Profile"
                 title="Profile"
+                onClick={() =>
+                  setPendingNav({ from: pathname, target: "/profile" })
+                }
                 className={`inline-flex items-center justify-center rounded-full p-0.5 transition-all hover:scale-105 ${
                   isActive("/profile")
                     ? "opacity-100"
@@ -291,7 +308,7 @@ export default function Navbar() {
               >
                 <Blobatar
                   name={avatarSeed}
-                  size={42}
+                  size={48}
                   traits={{
     shape: [0.11, 0.35, 0.54, 0.933, 0.99],
     "eye.rx": 0.999,
@@ -310,6 +327,14 @@ export default function Navbar() {
         <GooeyNav
           items={mobileGooeyItems}
           activeIndex={mobileActiveIndex}
+          onChange={(_, item) => {
+            if (item.id === "home" && typeof window !== "undefined") {
+              sessionStorage.setItem("terriva_home_redirect_done", "true");
+            }
+            if (item.href) {
+              setPendingNav({ from: pathname, target: item.href });
+            }
+          }}
           theme="dark"
           size="lg"
           frame

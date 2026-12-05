@@ -126,3 +126,13 @@ export async function getCachedUserPreferences(
     { tags: [userDataTag(userId)], revalidate: 300 },
   )();
 }
+
+export async function getCachedPasskeyCount(userId: string): Promise<number> {
+  return unstable_cache(
+    async () => {
+      return prisma.passkey.count({ where: { userId } });
+    },
+    ["passkey-count", userId],
+    { tags: [userDataTag(userId)], revalidate: 300 },
+  )();
+}

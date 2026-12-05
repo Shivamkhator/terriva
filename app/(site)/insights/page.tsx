@@ -40,12 +40,10 @@ export default async function InsightsPage({
       ])
     : [undefined, undefined, undefined, null, false];
 
-  const initialDefaults = userPrefs
-    ? {
-        defaultCycleLength: userPrefs.defaultCycleLength,
-        defaultPeriodLength: userPrefs.defaultPeriodLength,
-      }
-    : undefined;
+  const initialDefaults = {
+    defaultCycleLength: userPrefs?.defaultCycleLength ?? 28,
+    defaultPeriodLength: userPrefs?.defaultPeriodLength ?? 5,
+  };
 
   return (
     <PasskeyGuard initialUnlocked={initialUnlocked}>

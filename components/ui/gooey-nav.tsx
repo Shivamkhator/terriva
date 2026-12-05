@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+import Link from "next/link";
 
 import "./gooey-nav.css";
 
@@ -1012,6 +1013,7 @@ const GooeyNav = ({
           </li>
         );
       }
+      const isRouteLink = Boolean(item.href && item.href !== "#" && !item.onClick);
       const shared = {
         className: "gooey-nav__link",
         "aria-label": item.ariaLabel ?? item.label,
@@ -1020,7 +1022,7 @@ const GooeyNav = ({
           if (item.onClick) {
             event.preventDefault();
             item.onClick(event);
-          } else if (!item.href || item.href === "#") {
+          } else if (!isRouteLink) {
             event.preventDefault();
           }
           select(index);
@@ -1033,7 +1035,11 @@ const GooeyNav = ({
           data-gooey-index={index}
           data-active={index === current ? "" : undefined}
         >
-          {item.href ? (
+          {isRouteLink ? (
+            <Link href={item.href!} {...shared}>
+              {content}
+            </Link>
+          ) : item.href ? (
             <a href={item.href} {...shared}>
               {content}
             </a>

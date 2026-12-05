@@ -5,6 +5,7 @@ import { verifyRegistrationResponse } from "@simplewebauthn/server"
 import { rpID, origin } from "@/lib/webauthn"
 import { prisma } from "@/lib/prisma"
 import { setPasskeyUnlockCookie } from "@/lib/passkeyCookie"
+import { revalidateUserData } from "@/lib/userData"
 
 export async function POST(req: Request) {
   try {
@@ -48,6 +49,8 @@ export async function POST(req: Request) {
       await prisma.passkeyChallenge.delete({
         where: { userId: session.user.id }
       })
+
+      revalidateUserData(session.user.id)
 
       const res = NextResponse.json({ success: true })
       setPasskeyUnlockCookie(res, session.user.id)

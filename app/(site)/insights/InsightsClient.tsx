@@ -1,7 +1,6 @@
 "use client";
 import AnimatedCircularProgressBar from "@/components/CircularProgressBar";
 import dynamic from "next/dynamic";
-import ReactMarkdown from "react-markdown";
 import { motion } from "framer-motion";
 import { Session } from "next-auth";
 import { useEffect, useState, useMemo, useRef } from "react";
@@ -56,6 +55,10 @@ const FlowChart = dynamic(() => import("@/components/FlowChart"), {
       <video src="/Loader.webm" className="w-16 h-16" autoPlay loop muted />
     </div>
   ),
+});
+
+const ReactMarkdown = dynamic(() => import("react-markdown"), {
+  ssr: false,
 });
 
 type CycleClientProps = {
@@ -283,17 +286,20 @@ export default function InsightsClient({
   }, [periods, userDefaults]);
 
   useEffect(() => {
-    if (initialPeriods && initialFlows && initialDefaults) return;
+    const needPeriods = initialPeriods === undefined;
+    const needFlows = initialFlows === undefined;
+    const needDefaults = initialDefaults === undefined;
+    if (!needPeriods && !needFlows && !needDefaults) return;
 
     const loadData = async () => {
       try {
         const [periodsRes, flowsRes, userRes] = await Promise.all([
-          fetch("/api/periods"),
-          fetch("/api/flows"),
-          fetch("/api/user/me"),
+          needPeriods ? fetch("/api/periods") : Promise.resolve(null),
+          needFlows ? fetch("/api/flows") : Promise.resolve(null),
+          needDefaults ? fetch("/api/user/me") : Promise.resolve(null),
         ]);
 
-        if (periodsRes.ok) {
+        if (periodsRes?.ok) {
           const periodsData = await periodsRes.json();
           setPeriods(
             periodsData.map(
@@ -306,7 +312,7 @@ export default function InsightsClient({
           );
         }
 
-        if (flowsRes.ok) {
+        if (flowsRes?.ok) {
           const flowsData = await flowsRes.json();
           setDailyFlows(
             flowsData.map((f: { date: string; intensity: number }) => ({
@@ -316,7 +322,7 @@ export default function InsightsClient({
           );
         }
 
-        if (userRes.ok) {
+        if (userRes?.ok) {
           const userText = await userRes.text();
           const userData = userText ? JSON.parse(userText) : null;
           if (userData) {

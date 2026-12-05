@@ -3,7 +3,11 @@ import { PasskeyGuard } from "@/components/PasskeyGuard";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { hashEmail } from "@/lib/crypto";
-import { getCachedInsights, getCachedUserPreferences } from "@/lib/userData";
+import {
+  getCachedInsights,
+  getCachedPasskeyCount,
+  getCachedUserPreferences,
+} from "@/lib/userData";
 import { isPasskeyCookieValid } from "@/lib/passkeyCookie";
 import { redirect } from "next/navigation";
 import ProfileClient from "./ProfileClient";
@@ -34,7 +38,7 @@ export default async function ProfilePage() {
         ? getCachedInsights(userId).catch(() => null)
         : Promise.resolve(null),
       userId
-        ? prisma.passkey.count({ where: { userId } }).catch(() => 0)
+        ? getCachedPasskeyCount(userId).catch(() => 0)
         : Promise.resolve(0),
       isPasskeyCookieValid(userId),
     ]);

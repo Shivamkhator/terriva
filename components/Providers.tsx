@@ -18,7 +18,7 @@ export default function Providers({
   defaultTheme = "light",
 }: ProvidersProps) {
   return (
-    <SessionProvider>
+    <SessionProvider refetchOnWindowFocus={false}>
       {/* <ThemeProvider 
         attribute={attribute} 
         enableSystem={enableSystem} 
