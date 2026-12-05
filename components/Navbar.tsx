@@ -150,9 +150,9 @@ export default function Navbar() {
           icon: (
             <Blobatar
               name={avatarSeed}
-              size={24}
+              size={28}
               background={false}
-              alt="Profile"
+              animate="always"
             />
           ),
         },
@@ -287,7 +287,7 @@ export default function Navbar() {
                   name={avatarSeed}
                   size={30}
                   background={false}
-                  alt="Profile"
+                  animate="always"
                 />
               </Link>
             )}
@@ -295,23 +295,23 @@ export default function Navbar() {
         </nav>
       </div>
 
-      <div className="md:hidden fixed bottom-6 left-1/2 -translate-x-1/2 z-99 w-max max-w-[calc(100vw-24px)]">
+      <div className="md:hidden fixed bottom-6 left-1/2 -translate-x-1/2 z-99 w-max max-w-[calc(100vw-16px)]">
         <GooeyNav
           items={mobileGooeyItems}
           activeIndex={mobileActiveIndex}
           theme="dark"
-          size="md"
+          size="lg"
           frame
           nowrap
           color="rgba(255, 255, 255, 0.2)"
           activeTextColor="rgba(255, 255, 255,0.9)"
           colors={["rgba(255, 255, 255,0.8)"]}
-          particleCount={12}
-          spread={50}
+          particleCount={16}
+          spread={51}
           animationTime={420}
-          timeVariance={220}
-          gooeyness={0.66}
-          wobble={0.66}
+          timeVariance={240}
+          gooeyness={0.67}
+          wobble={0.67}
           hoverEffect={false}
           className="[&_.gooey-nav__icon_svg]:w-[22px] [&_.gooey-nav__icon_svg]:h-[22px]"
           style={{

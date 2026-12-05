@@ -271,10 +271,10 @@ export default function ProfileClient({
             <div className="flex items-center gap-4">
               <Blobatar
                 name={avatarSeed}
-                size={60}
+                size={64}
                 background={false}
+                  animate="always"
                 className="shrink-0"
-                alt="Your Terriva avatar"
               />
               <div>
                 <div className="mb-1 text-2xl md:text-3xl font-semibold">

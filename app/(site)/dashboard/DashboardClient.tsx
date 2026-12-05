@@ -74,25 +74,23 @@ function toLocalDateKey(date: Date) {
 
 const TIME_GREETINGS = {
   morning: [
-    "Good Morning, Sunshine",
+    "Morning, Sunshine",
     "Rise & Shine",
     "Fresh Morning Glow",
     "Morning Radiance",
   ],
   afternoon: [
-    "Good Afternoon",
-    "Sunny Afternoon",
+    "Sunny Noon",
     "Midday Check-in",
-    "Afternoon Calm",
+    "Calm Noon",
   ],
   evening: [
-    "Good Evening",
     "Cozy Evening",
     "Golden Hour Vibes",
     "Evening Unwind",
   ],
   night: [
-    "Peaceful Night",
+    "Peaceful Night, Moonlight",
     "Sweet Dreams, Moonlight",
     "Rest Easy Tonight",
     "Starlit Calm",
