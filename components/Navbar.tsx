@@ -304,7 +304,7 @@ export default function Navbar() {
           frame
           nowrap
           color="rgba(255, 255, 255, 0.2)"
-          activeTextColor="rgba(0, 0, 0,0.75)"
+          activeTextColor="rgba(255, 255, 255,0.9)"
           colors={["rgba(255, 255, 255,0.8)"]}
           particleCount={12}
           spread={50}

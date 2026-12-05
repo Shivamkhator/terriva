@@ -12,6 +12,9 @@ import {
   RotateCcw,
   AlertCircle,
   Activity,
+  Droplets,
+  TrendingUp,
+  Lock,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -231,6 +234,12 @@ export default function InsightsClient({
   const [loadingPeriods, setLoadingPeriods] = useState<boolean>(
     initialPeriods === undefined,
   );
+  const [loadingFlows, setLoadingFlows] = useState<boolean>(
+    initialFlows === undefined,
+  );
+  const [activeFertilityInfo, setActiveFertilityInfo] = useState<
+    "range" | "today" | null
+  >(null);
   const [userDefaults, setUserDefaults] = useState<{
     defaultCycleLength: number;
     defaultPeriodLength: number;
@@ -321,6 +330,7 @@ export default function InsightsClient({
         console.error("Error loading data:", error);
       } finally {
         setLoadingPeriods(false);
+        setLoadingFlows(false);
       }
     };
     loadData();
@@ -538,15 +548,30 @@ export default function InsightsClient({
   const fertilityVisual = useMemo(() => {
     const cycle = Math.max(15, totalDays || 28);
     const ovDay = Math.max(1, cycle - 14);
+    const fertileStartDay = Math.max(1, ovDay - 4);
+    const fertileEndDay = Math.min(cycle, ovDay + 1);
     const startPct = Math.max(0, Math.min(100, ((ovDay - 4) / cycle) * 100));
     const endPct = Math.max(0, Math.min(100, ((ovDay + 1) / cycle) * 100));
     const todayPct = Math.max(0, Math.min(100, (currentDay / cycle) * 100));
+
+    let rangeLabel: string | null = null;
+    if (cycleStats.lastPeriod?.startDate) {
+      const base = new Date(cycleStats.lastPeriod.startDate);
+      base.setHours(0, 0, 0, 0);
+      const startDate = new Date(base);
+      startDate.setDate(base.getDate() + fertileStartDay - 1);
+      const endDate = new Date(base);
+      endDate.setDate(base.getDate() + fertileEndDay - 1);
+      rangeLabel = `${formatDate(startDate)} – ${formatDate(endDate)}`;
+    }
+
     return {
       startPct,
       widthPct: Math.max(8, endPct - startPct),
       todayPct,
+      rangeLabel,
     };
-  }, [currentDay, totalDays]);
+  }, [currentDay, totalDays, cycleStats.lastPeriod]);
 
   const handleAsk = async () => {
     if (!question.trim()) return;
@@ -673,7 +698,7 @@ export default function InsightsClient({
           <TabsContents>
             {/* TAB 1: INSIGHTS */}
             <TabsContent value="insights">
-              {loadingInsights || loadingPeriods ? (
+              {loadingInsights || loadingPeriods || loadingFlows ? (
                 <div className="flex flex-col bg-white/80 backdrop-blur-sm border-pink-100 rounded-2xl p-4 md:p-6">
                   <div className="flex flex-col items-center justify-center h-[60svh]">
                     <video
@@ -685,13 +710,14 @@ export default function InsightsClient({
                     />
                   </div>
                 </div>
-              ) : !insights || periods.length === 0 ? (
+              ) : periods.length === 0 && dailyFlows.length === 0 ? (
                 <div className="flex flex-col bg-white/80 backdrop-blur-sm border border-pink-100 rounded-2xl p-4 md:p-6">
                   <div className="flex flex-col items-center justify-center h-[45svh]">
                     <Activity className="h-12 w-12 text-pink-500 mb-4" />
                     <p className="text-gray-500 text-lg">No insights yet.</p>
                     <p className="text-gray-400 text-sm text-center mt-1 mb-4">
-                      Log your periods in Dashboard to unlock cycle insights.
+                      Log your periods and flow in Dashboard to unlock cycle
+                      insights.
                     </p>
                     <Button
                       onClick={() => router.push("/dashboard")}
@@ -713,186 +739,344 @@ export default function InsightsClient({
                       />
                     </div>
 
-                    <AnimatedCircularProgressBar
-                      currentDay={currentDay}
-                      periodLength={
-                        insights?.avgPeriodLength ||
-                        userDefaults.defaultPeriodLength
-                      }
-                      cycleLength={totalDays}
-                    />
+                    {periods.length === 0 || !insights ? (
+                      <div className="flex flex-col items-center justify-center flex-1 min-h-[260px] text-center px-2">
+                        <Activity className="h-10 w-10 text-pink-400 mb-3" />
+                        <p className="text-gray-600 font-medium">
+                          No period records yet.
+                        </p>
+                        <p className="text-gray-400 text-sm mt-1 mb-4 max-w-xs">
+                          Kindly enter your period dates in Dashboard to see
+                          cycle predictions, fertility, and regularity.
+                        </p>
+                        <Button
+                          onClick={() => router.push("/dashboard")}
+                          className="bg-primary text-white"
+                        >
+                          Go to Dashboard
+                        </Button>
+                      </div>
+                    ) : (
+                      <>
+                        <AnimatedCircularProgressBar
+                          currentDay={currentDay}
+                          periodLength={
+                            insights?.avgPeriodLength ||
+                            userDefaults.defaultPeriodLength
+                          }
+                          cycleLength={totalDays}
+                        />
 
-                    <div className="space-y-3 mt-auto">
-                      {/* Health Notice or Daily Tip */}
-                      {healthWarnings.length > 0 ? (
-                        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
-                          <p className="text-xs uppercase tracking-wide text-amber-600 mb-1 font-semibold">
-                            Health Notice
-                          </p>
-                          <ul className="list-disc list-inside text-[12px] text-amber-700 space-y-1">
-                            {healthWarnings.map((warning, idx) => (
-                              <li key={idx}>{warning}</li>
-                            ))}
-                          </ul>
-                        </div>
-                      ) : (
-                        <div className="rounded-xl border border-pink-200 bg-pink-50 px-4 py-3 transition-all">
-                          <p className="text-xs uppercase tracking-wide text-pink-500 mb-1 font-semibold">
-                            Today&apos;s Fact
-                          </p>
-                          <p className="text-[12px] text-pink-700 leading-relaxed">
-                            {dailySuggestion}
-                          </p>
-                        </div>
-                      )}
-
-                      {/* Graphical Pro Metrics */}
-                      <div className="relative p-4 bg-linear-to-r from-pink-50 to-purple-50 rounded-xl border-2 border-pink-100 space-y-3">
-                        <div className="grid grid-cols-2 gap-2">
-                          <div className="p-2.5 rounded-xl bg-white/70 border border-pink-100">
-                            <p className="text-[11px] uppercase text-gray-400 font-bold">
-                              Last Period
-                            </p>
-                            <p className="font-semibold text-base text-gray-700">
-                              {formatDate(cycleStats.lastPeriod?.startDate) ||
-                                "No data"}
-                            </p>
-                          </div>
-                          <div className="p-2.5 rounded-xl bg-white/70 border border-pink-100">
-                            <p className="text-[11px] uppercase text-gray-400 font-bold">
-                              Next Period
-                            </p>
-                            <p className="font-semibold text-base text-gray-700">
-                              {(() => {
-                                const days = cycleStats.daysUntilNext;
-                                if (days === null) return "No data";
-                                if (days < 1) return "Soon";
-                                if (days === 1) return "In 1 day";
-                                return `In ${days} days`;
-                              })()}
-                            </p>
-                          </div>
-                          <div className="p-2.5 rounded-xl bg-white/70 border border-pink-100">
-                            <p className="text-[11px] uppercase text-gray-400 font-bold">
-                              Avg. Period
-                            </p>
-                            <p className="font-semibold text-base text-gray-700">
-                              {cycleStats.avgPeriodLength
-                                ? `${cycleStats.avgPeriodLength} Days`
-                                : "No data"}
-                            </p>
-                          </div>
-                          <div className="p-2.5 rounded-xl bg-white/70 border border-pink-100">
-                            <p className="text-[11px] uppercase text-gray-400 font-bold">
-                              Avg. Cycle
-                            </p>
-                            <p className="font-semibold text-base text-gray-700">
-                              {cycleStats.avgCycleLength
-                                ? `${cycleStats.avgCycleLength} Days`
-                                : "No data"}
-                            </p>
-                          </div>
-                        </div>
-
-                        {/* Graphical Fertility Window Bar */}
-                        <div className="p-3 rounded-xl bg-white/80 border border-pink-100 space-y-2">
-                          <div className="flex items-center justify-between">
-                            <div className="flex items-center gap-1.5">
-                              <span className="text-xs uppercase text-gray-primary font-semibold">
-                                Fertility
-                              </span>
-                              <InfoTooltip
-                                label="Fertility Window"
-                                text="Estimated from 4 days before to 1 day after ovulation (cycle length − 14). Green marks the fertile window; the dot shows today."
-                                align="left"
-                              />
+                        <div className="space-y-3 mt-auto">
+                          {/* Health Notice or Daily Tip */}
+                          {healthWarnings.length > 0 ? (
+                            <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
+                              <p className="text-xs uppercase tracking-wide text-amber-600 mb-1 font-semibold">
+                                Health Notice
+                              </p>
+                              <ul className="list-disc list-inside text-[12px] text-amber-700 space-y-1">
+                                {healthWarnings.map((warning, idx) => (
+                                  <li key={idx}>{warning}</li>
+                                ))}
+                              </ul>
                             </div>
-                            <span
-                              className={`text-xs font-semibold px-2.5 py-0.5 rounded-full ${
-                                isFertile === null
-                                  ? "bg-gray-100 text-gray-500"
-                                  : isFertile
-                                    ? "bg-green-100 text-green-700 border border-green-200"
-                                    : "bg-red-100 text-red-700 border border-red-200"
+                          ) : (
+                            <div className="rounded-xl border border-pink-200 bg-pink-50 px-4 py-3 transition-all">
+                              <p className="text-xs uppercase tracking-wide text-pink-500 mb-1 font-semibold">
+                                Today&apos;s Fact
+                              </p>
+                              <p className="text-[12px] text-pink-700 leading-relaxed">
+                                {dailySuggestion}
+                              </p>
+                            </div>
+                          )}
+
+                          {/* Graphical Pro Metrics */}
+                          <div className="relative p-4 bg-linear-to-r from-pink-50 to-purple-50 rounded-xl border-2 border-pink-100 space-y-3">
+                            <div className="grid grid-cols-2 gap-2">
+                              <div className="p-2.5 rounded-xl bg-white/70 border border-pink-100">
+                                <p className="text-[11px] uppercase text-gray-400 font-bold">
+                                  Last Period
+                                </p>
+                                <p className="font-semibold text-base text-gray-700">
+                                  {formatDate(
+                                    cycleStats.lastPeriod?.startDate,
+                                  ) || "No data"}
+                                </p>
+                              </div>
+                              <div className="p-2.5 rounded-xl bg-white/70 border border-pink-100">
+                                <p className="text-[11px] uppercase text-gray-400 font-bold">
+                                  Next Period
+                                </p>
+                                <p className="font-semibold text-base text-gray-700">
+                                  {(() => {
+                                    const days = cycleStats.daysUntilNext;
+                                    if (days === null) return "No data";
+                                    if (days < 1) return "Soon";
+                                    if (days === 1) return "In 1 day";
+                                    return `In ${days} days`;
+                                  })()}
+                                </p>
+                              </div>
+                              <div className="p-2.5 rounded-xl bg-white/70 border border-pink-100">
+                                <p className="text-[11px] uppercase text-gray-400 font-bold">
+                                  Avg. Period
+                                </p>
+                                <p className="font-semibold text-base text-gray-700">
+                                  {cycleStats.avgPeriodLength
+                                    ? `${cycleStats.avgPeriodLength} Days`
+                                    : "No data"}
+                                </p>
+                              </div>
+                              <div className="p-2.5 rounded-xl bg-white/70 border border-pink-100">
+                                <p className="text-[11px] uppercase text-gray-400 font-bold">
+                                  Avg. Cycle
+                                </p>
+                                <p className="font-semibold text-base text-gray-700">
+                                  {cycleStats.avgCycleLength
+                                    ? `${cycleStats.avgCycleLength} Days`
+                                    : "No data"}
+                                </p>
+                              </div>
+                            </div>
+
+                            {/* Graphical Fertility Window Bar */}
+                            <div className="p-3 rounded-xl bg-white/80 border border-pink-100 space-y-2">
+                              <div className="flex items-center justify-between">
+                                <div className="flex items-center gap-1.5">
+                                  <span className="text-xs uppercase text-gray-primary font-semibold">
+                                    Fertility
+                                  </span>
+                                  <InfoTooltip
+                                    label="Fertility Window"
+                                    text="Estimated from 4 days before to 1 day after ovulation (cycle length − 14). Green marks the fertile window; the arrow marks today. Tap either to view dates."
+                                    align="left"
+                                  />
+                                </div>
+                                <span
+                                  className={`text-xs font-semibold px-2.5 py-0.5 rounded-full ${
+                                    isFertile === null
+                                      ? "bg-gray-100 text-gray-500"
+                                      : isFertile
+                                        ? "bg-green-100 text-green-700 border border-green-200"
+                                        : "bg-red-100 text-red-700 border border-red-200"
+                                  }`}
+                                >
+                                  {isFertile === null
+                                    ? "No data"
+                                    : isFertile
+                                      ? "High 🌱"
+                                      : "Low"}
+                                </span>
+                              </div>
+
+                              <div className="pt-4 pb-1">
+                                <div className="relative h-2.5 w-full rounded-full bg-gray-100 overflow-visible">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setActiveFertilityInfo((prev) =>
+                                        prev === "range" ? null : "range",
+                                      )
+                                    }
+                                    aria-label="Show fertile window date range"
+                                    className={`absolute top-0 h-full rounded-full bg-emerald-400 hover:bg-emerald-500 transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-emerald-600 ${
+                                      activeFertilityInfo === "range"
+                                        ? "ring-2 ring-emerald-600/50"
+                                        : ""
+                                    }`}
+                                    style={{
+                                      left: `${fertilityVisual.startPct}%`,
+                                      width: `${fertilityVisual.widthPct}%`,
+                                    }}
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setActiveFertilityInfo((prev) =>
+                                        prev === "today" ? null : "today",
+                                      )
+                                    }
+                                    aria-label="Show today's date"
+                                    style={{
+                                      left: `${fertilityVisual.todayPct}%`,
+                                    }}
+                                    className="group absolute -top-4 -translate-x-1/2 flex flex-col items-center cursor-pointer px-2 py-0.5 focus-visible:outline-none"
+                                  >
+                                    <span
+                                      className={`inline-flex items-center justify-center transition-transform group-hover:scale-110 ${
+                                        activeFertilityInfo === "today"
+                                          ? "text-pink-600 scale-110"
+                                          : "text-primary"
+                                      }`}
+                                    >
+                                      <svg
+                                        width="12"
+                                        height="10"
+                                        viewBox="0 0 12 10"
+                                        fill="currentColor"
+                                        aria-hidden="true"
+                                      >
+                                        <path d="M6 9.5L1 1.5C0.7 1 1.1 0.5 1.7 0.5H10.3C10.9 0.5 11.3 1 11 1.5L6 9.5Z" />
+                                      </svg>
+                                    </span>
+                                    <span
+                                      className={`mt-0.5 block h-3 w-0.5 rounded-full ${
+                                        activeFertilityInfo === "today"
+                                          ? "bg-pink-600"
+                                          : "bg-primary"
+                                      }`}
+                                    />
+                                  </button>
+                                </div>
+                              </div>
+
+                              {activeFertilityInfo && (
+                                <div
+                                  className={`flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-xs border ${
+                                    activeFertilityInfo === "range"
+                                      ? "bg-emerald-50 border-emerald-200 text-emerald-800"
+                                      : "bg-slate-50 border-slate-200 text-primary"
+                                  }`}
+                                >
+                                  <span className="font-medium">
+                                    {activeFertilityInfo === "range"
+                                      ? fertilityVisual.rangeLabel
+                                        ? `Fertile window: ${fertilityVisual.rangeLabel}`
+                                        : "Fertile window unavailable"
+                                      : `Today: ${formatDate(new Date())} (Day ${currentDay})`}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => setActiveFertilityInfo(null)}
+                                    className="text-[11px] opacity-60 hover:opacity-100 cursor-pointer shrink-0"
+                                    aria-label="Close date info"
+                                  >
+                                    ✕
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+
+                            {/* Graphical Cycle Regularity Gauge */}
+                            <div
+                              className={`p-3 rounded-xl border space-y-2 ${
+                                cycleRegularity.score === null
+                                  ? "bg-gray-50/90 border-gray-200"
+                                  : "bg-white/80 border-pink-200"
                               }`}
                             >
-                              {isFertile === null
-                                ? "No data"
-                                : isFertile
-                                  ? "High 🌱"
-                                  : "Low"}
-                            </span>
-                          </div>
+                              <div className="flex items-center justify-between">
+                                <div className="flex items-center gap-1.5">
+                                  <span className="text-xs uppercase text-gray-primary font-semibold">
+                                    Regularity
+                                  </span>
+                                  <InfoTooltip
+                                    label="Cycle Regularity"
+                                    text="Calculated from variation (standard deviation) across at least 3 completed cycles. Higher % means more consistent cycle lengths."
+                                    align="left"
+                                  />
+                                </div>
+                                <span
+                                  className={`text-xs font-semibold ${
+                                    cycleRegularity.score === null
+                                      ? "text-gray-500"
+                                      : "text-pink-600"
+                                  }`}
+                                >
+                                  {cycleRegularity.score === null
+                                    ? cycleRegularity.label
+                                    : `${cycleRegularity.score}% · ${cycleRegularity.label}`}
+                                </span>
+                              </div>
 
-                          <div className="relative h-2.5 w-full rounded-full bg-gray-100 overflow-visible">
-                            <div
-                              className="absolute top-0 h-full rounded-full bg-emerald-400"
-                              style={{
-                                left: `${fertilityVisual.startPct}%`,
-                                width: `${fertilityVisual.widthPct}%`,
-                              }}
-                            />
-                            <div
-                              className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 h-3 w-3 rounded-full bg-primary ring-2 ring-white shadow"
-                              style={{ left: `${fertilityVisual.todayPct}%` }}
-                              title={`Day ${currentDay}`}
-                            />
-                          </div>
-                        </div>
-
-                        {/* Graphical Cycle Regularity Gauge */}
-                        <div className="p-3 rounded-xl bg-white/80 border border-pink-200 space-y-2">
-                          <div className="flex items-center justify-between">
-                            <div className="flex items-center gap-1.5">
-                              <span className="text-xs uppercase text-gray-primary font-semibold">
-                                Regularity
-                              </span>
-                              <InfoTooltip
-                                label="Cycle Regularity"
-                                text="Calculated from variation (standard deviation) across at least 3 completed cycles. Higher % means more consistent cycle lengths."
-                                align="left"
-                              />
+                              <div
+                                className={`relative h-2.5 w-full rounded-full ${
+                                  cycleRegularity.score === null
+                                    ? "bg-gray-200 overflow-visible"
+                                    : "bg-pink-100 overflow-hidden"
+                                }`}
+                              >
+                                {cycleRegularity.score === null ? (
+                                  <span
+                                    className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 inline-flex h-5 w-5 items-center justify-center rounded-full bg-gray-100 border border-gray-300 text-gray-500 shadow-xs"
+                                    title="Log 3+ cycles to unlock regularity"
+                                  >
+                                    <Lock className="h-2.5 w-2.5" />
+                                  </span>
+                                ) : (
+                                  <div
+                                    className={`h-full rounded-full transition-all duration-500 ${
+                                      cycleRegularity.score >= 75
+                                        ? "bg-emerald-500"
+                                        : cycleRegularity.score >= 50
+                                          ? "bg-pink-500"
+                                          : "bg-amber-500"
+                                    }`}
+                                    style={{
+                                      width: `${cycleRegularity.score}%`,
+                                    }}
+                                  />
+                                )}
+                              </div>
                             </div>
-                            <span className="text-xs font-semibold text-pink-600">
-                              {cycleRegularity.score === null
-                                ? cycleRegularity.label
-                                : `${cycleRegularity.score}% · ${cycleRegularity.label}`}
-                            </span>
-                          </div>
-
-                          <div className="h-2.5 w-full rounded-full bg-pink-100 overflow-hidden">
-                            <div
-                              className={`h-full rounded-full transition-all duration-500 ${
-                                cycleRegularity.score === null
-                                  ? "bg-pink-200 w-0"
-                                  : cycleRegularity.score >= 75
-                                    ? "bg-emerald-500"
-                                    : cycleRegularity.score >= 50
-                                      ? "bg-pink-500"
-                                      : "bg-amber-500"
-                              }`}
-                              style={{
-                                width: `${cycleRegularity.score ?? 0}%`,
-                              }}
-                            />
                           </div>
                         </div>
-                      </div>
-                    </div>
+                      </>
+                    )}
                   </div>
 
                   <div className="bg-white/80 backdrop-blur-sm border border-pink-100 rounded-2xl p-4 md:p-6 lg:col-span-7 h-full flex flex-col">
                     <h3 className="font-semibold text-gray-500 mb-3">
                       Flow Intensity
                     </h3>
-                    <FlowChart data={monthlyFlowData} />
+                    {monthlyFlowData.length === 0 ? (
+                      <div className="flex flex-col items-center justify-center flex-1 min-h-[260px] text-center px-2">
+                        <Droplets className="h-10 w-10 text-pink-400 mb-3" />
+                        <p className="text-gray-600 font-medium">
+                          No flow data yet.
+                        </p>
+                        <p className="text-gray-400 text-sm mt-1 mb-4 max-w-xs">
+                          Kindly enter some flow data in Dashboard to see your
+                          flow intensity chart.
+                        </p>
+                        <Button
+                          onClick={() => router.push("/dashboard")}
+                          className="bg-primary text-white"
+                        >
+                          Go to Dashboard
+                        </Button>
+                      </div>
+                    ) : (
+                      <FlowChart data={monthlyFlowData} />
+                    )}
                   </div>
 
                   <div className="bg-white/80 backdrop-blur-sm border border-pink-100 rounded-2xl p-4 md:p-6 lg:col-span-12">
                     <h3 className="font-semibold text-gray-500 mb-3">
                       Period Length
                     </h3>
-                    <LineChart data={monthlyPeriodData} />
+                    {monthlyPeriodData.length === 0 ? (
+                      <div className="flex flex-col items-center justify-center min-h-[230px] text-center px-2">
+                        <TrendingUp className="h-10 w-10 text-pink-400 mb-3" />
+                        <p className="text-gray-600 font-medium">
+                          No period length data yet.
+                        </p>
+                        <p className="text-gray-400 text-sm mt-1 mb-4 max-w-sm">
+                          {periods.length === 0
+                            ? "Kindly enter your period data in Dashboard to see period length trends."
+                            : "Add an end date to a logged period in Dashboard to view period length trends."}
+                        </p>
+                        <Button
+                          onClick={() => router.push("/dashboard")}
+                          className="bg-primary text-white"
+                        >
+                          Go to Dashboard
+                        </Button>
+                      </div>
+                    ) : (
+                      <LineChart data={monthlyPeriodData} />
+                    )}
                   </div>
                 </div>
               )}
