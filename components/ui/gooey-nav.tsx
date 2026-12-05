@@ -996,14 +996,18 @@ const GooeyNav = ({
   const labels = (interactive: boolean) =>
     items.map((item, index) => {
       const content = (
-        <>
+        <span className="gooey-nav__content">
           {item.icon && <span className="gooey-nav__icon">{item.icon}</span>}
           {item.label && <span className="gooey-nav__label">{item.label}</span>}
-        </>
+        </span>
       );
       if (!interactive) {
         return (
-          <li key={item.id ?? index} className="gooey-nav__item">
+          <li
+            key={item.id ?? index}
+            className="gooey-nav__item"
+            data-active={index === current ? "" : undefined}
+          >
             <span className="gooey-nav__link">{content}</span>
           </li>
         );

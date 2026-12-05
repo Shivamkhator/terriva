@@ -104,12 +104,31 @@
   -webkit-tap-highlight-color: transparent;
 }
 
-.gooey-nav__list--active .gooey-nav__link {
+.gooey-nav__content {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: inherit;
+  transition: transform 0.2s ease;
+}
+
+.gooey-nav__list--active .gooey-nav__link,
+.gooey-nav__list--active .gooey-nav__item[data-active] .gooey-nav__link {
   color: inherit;
 }
 
 .gooey-nav__item[data-active] .gooey-nav__link {
   color: var(--gn-ink);
+}
+
+.gooey-nav__item[data-active] .gooey-nav__content {
+  transform: scale(1.25);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gooey-nav__content {
+    transition: none;
+  }
 }
 
 .gooey-nav__link:focus-visible {

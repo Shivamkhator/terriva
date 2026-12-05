@@ -11,6 +11,8 @@ import { Session } from "next-auth";
 import { signOut } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { Blobatar } from "@blobatar/react";
+import "blobatar/motion.css";
+
 import { toast } from "sonner";
 import {
   AlertTriangle,
@@ -272,8 +274,13 @@ export default function ProfileClient({
               <Blobatar
                 name={avatarSeed}
                 size={64}
+                traits={{
+    shape: [0.11, 0.35, 0.54, 0.933, 0.99],
+    "eye.rx": 0.999,
+    "eye.ratio": 0.999,
+  }}
                 background={false}
-                  animate="always"
+                animate="always"
                 className="shrink-0"
               />
               <div>
@@ -328,7 +335,7 @@ export default function ProfileClient({
                   <p className="font-semibold text-base text-gray-700 mt-0.5">
                     {initialInsights?.avgCycleLength
                       ? `${initialInsights.avgCycleLength}d`
-                      : `${cycleLength}d (def)`}
+                      : `${cycleLength}d`}
                   </p>
                 </div>
                 <div className="p-2.5 rounded-lg bg-white/70 border border-pink-100">
@@ -338,7 +345,7 @@ export default function ProfileClient({
                   <p className="font-semibold text-base text-gray-700 mt-0.5">
                     {initialInsights?.avgPeriodLength
                       ? `${initialInsights.avgPeriodLength}d`
-                      : `${periodLength}d (def)`}
+                      : `${periodLength}d`}
                   </p>
                 </div>
               </div>

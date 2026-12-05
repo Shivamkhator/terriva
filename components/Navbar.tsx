@@ -7,6 +7,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useSession, signIn } from "next-auth/react";
 import { Blobatar } from "@blobatar/react";
+import "blobatar/motion.css";
 import { ChartAreaIcon } from "lucide-react";
 import { usePWAInstall } from "@/hooks/usePWAInstall";
 import GooeyNav from "@/components/ui/gooey-nav";
@@ -150,7 +151,12 @@ export default function Navbar() {
           icon: (
             <Blobatar
               name={avatarSeed}
-              size={28}
+              size={32}
+              traits={{
+    shape: [0.11, 0.35, 0.54, 0.933, 0.99],
+    "eye.rx": 0.999,
+    "eye.ratio": 0.999,
+  }}
               background={false}
               animate="always"
             />
@@ -285,7 +291,12 @@ export default function Navbar() {
               >
                 <Blobatar
                   name={avatarSeed}
-                  size={30}
+                  size={32}
+                  traits={{
+    shape: [0.11, 0.35, 0.54, 0.933, 0.99],
+    "eye.rx": 0.999,
+    "eye.ratio": 0.999,
+  }}
                   background={false}
                   animate="always"
                 />
@@ -313,7 +324,7 @@ export default function Navbar() {
           gooeyness={0.67}
           wobble={0.67}
           hoverEffect={false}
-          className="[&_.gooey-nav__icon_svg]:w-[22px] [&_.gooey-nav__icon_svg]:h-[22px]"
+          className="[&_.gooey-nav__icon_svg]:w-[22px] [&_.gooey-nav__icon_svg]:h-[22px] [&_.gooey-nav__link]:aspect-square"
           style={{
             "--gn-frame": "rgba(47, 79, 79, 0.94)",
             "--gn-frame-edge": "rgba(0, 0, 0, 0.3)",
@@ -324,7 +335,7 @@ export default function Navbar() {
             "--gn-muted": "rgba(255, 255, 255, 0.5)",
             "--gn-pad": "12px",
             "--gn-gap": "6px",
-            "--gn-x": "16px",
+            "--gn-x": "12px",
             "--gn-y": "12px",
           }}
         />
