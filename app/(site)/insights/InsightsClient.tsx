@@ -241,7 +241,7 @@ export default function InsightsClient({
     initialFlows === undefined,
   );
   const [activeFertilityInfo, setActiveFertilityInfo] = useState<
-    "range" | "today" | null
+    "period" | "range" | "today" | null
   >(null);
   const [userDefaults, setUserDefaults] = useState<{
     defaultCycleLength: number;
@@ -423,6 +423,18 @@ export default function InsightsClient({
     }));
   }, [dailyFlows]);
 
+  const hasCurrentMonthFlow = useMemo(() => {
+    const now = new Date();
+    const currentMonthKey = `${now.getFullYear()}-${String(
+      now.getMonth() + 1,
+    ).padStart(2, "0")}`;
+    return monthlyFlowData.some(
+      (m) =>
+        m.month === currentMonthKey &&
+        (m.light > 0 || m.medium > 0 || m.heavy > 0),
+    );
+  }, [monthlyFlowData]);
+
   const { currentDay, totalDays } = useMemo(() => {
     if (!cycleStats.lastPeriod) {
       return {
@@ -559,8 +571,25 @@ export default function InsightsClient({
     const startPct = Math.max(0, Math.min(100, ((ovDay - 4) / cycle) * 100));
     const endPct = Math.max(0, Math.min(100, ((ovDay + 1) / cycle) * 100));
     const todayPct = Math.max(0, Math.min(100, (currentDay / cycle) * 100));
+    const periodDays = cycleStats.lastPeriod?.endDate
+      ? Math.max(
+          1,
+          daysBetween(
+            cycleStats.lastPeriod.startDate,
+            cycleStats.lastPeriod.endDate,
+          ),
+        )
+      : Math.max(
+          1,
+          cycleStats.avgPeriodLength ?? userDefaults.defaultPeriodLength,
+        );
+    const periodWidthPct = Math.max(
+      4,
+      Math.min(100, (periodDays / cycle) * 100),
+    );
 
     let rangeLabel: string | null = null;
+    let periodLabel: string | null = null;
     if (cycleStats.lastPeriod?.startDate) {
       const base = new Date(cycleStats.lastPeriod.startDate);
       base.setHours(0, 0, 0, 0);
@@ -569,15 +598,29 @@ export default function InsightsClient({
       const endDate = new Date(base);
       endDate.setDate(base.getDate() + fertileEndDay - 1);
       rangeLabel = `${formatDate(startDate)} – ${formatDate(endDate)}`;
+
+      const periodEnd = cycleStats.lastPeriod.endDate
+        ? new Date(cycleStats.lastPeriod.endDate)
+        : new Date(base.getTime() + (periodDays - 1) * 24 * 60 * 60 * 1000);
+      periodEnd.setHours(0, 0, 0, 0);
+      periodLabel = `${formatDate(base)} – ${formatDate(periodEnd)}`;
     }
 
     return {
       startPct,
       widthPct: Math.max(8, endPct - startPct),
       todayPct,
+      periodWidthPct,
       rangeLabel,
+      periodLabel,
     };
-  }, [currentDay, totalDays, cycleStats.lastPeriod]);
+  }, [
+    currentDay,
+    totalDays,
+    cycleStats.lastPeriod,
+    cycleStats.avgPeriodLength,
+    userDefaults.defaultPeriodLength,
+  ]);
 
   const handleAsk = async () => {
     if (!question.trim()) return;
@@ -653,7 +696,7 @@ export default function InsightsClient({
               <div>
                 <div className="mb-2 text-2xl md:text-3xl font-semibold">
                   {activeTab === "clarity"
-                    ? "Terriva Assistant"
+                    ? "Your Assistant"
                     : "Knowing Yourself"}
                 </div>
                 <p className="opacity-70 text-sm">
@@ -789,7 +832,7 @@ export default function InsightsClient({
                           ) : (
                             <div className="rounded-xl border border-pink-200 bg-pink-50 px-4 py-3 transition-all">
                               <p className="text-xs uppercase tracking-wide text-pink-500 mb-1 font-semibold">
-                                Today&apos;s Fact
+                                Today&apos;s Insight
                               </p>
                               <p className="text-[12px] text-pink-700 leading-relaxed">
                                 {dailySuggestion}
@@ -855,7 +898,7 @@ export default function InsightsClient({
                                   </span>
                                   <InfoTooltip
                                     label="Fertility Window"
-                                    text="Estimated from 4 days before to 1 day after ovulation (cycle length − 14). Green marks the fertile window; the arrow marks today. Tap either to view dates."
+                                    text="Red marks your period, green marks the fertile window (4 days before to 1 day after ovulation), and the arrow marks today. Tap any to view dates."
                                     align="left"
                                   />
                                 </div>
@@ -878,6 +921,23 @@ export default function InsightsClient({
 
                               <div className="pt-4 pb-1">
                                 <div className="relative h-2.5 w-full rounded-full bg-gray-100 overflow-visible">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setActiveFertilityInfo((prev) =>
+                                        prev === "period" ? null : "period",
+                                      )
+                                    }
+                                    aria-label="Show period date range"
+                                    className={`absolute left-0 top-0 h-full rounded-full bg-red-400 hover:bg-red-500 transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-red-600 ${
+                                      activeFertilityInfo === "period"
+                                        ? "ring-2 ring-red-600/50"
+                                        : ""
+                                    }`}
+                                    style={{
+                                      width: `${fertilityVisual.periodWidthPct}%`,
+                                    }}
+                                  />
                                   <button
                                     type="button"
                                     onClick={() =>
@@ -940,17 +1000,23 @@ export default function InsightsClient({
                               {activeFertilityInfo && (
                                 <div
                                   className={`flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-xs border ${
-                                    activeFertilityInfo === "range"
-                                      ? "bg-emerald-50 border-emerald-200 text-emerald-800"
-                                      : "bg-slate-50 border-slate-200 text-primary"
+                                    activeFertilityInfo === "period"
+                                      ? "bg-red-50 border-red-200 text-red-800"
+                                      : activeFertilityInfo === "range"
+                                        ? "bg-emerald-50 border-emerald-200 text-emerald-800"
+                                        : "bg-slate-50 border-slate-200 text-primary"
                                   }`}
                                 >
                                   <span className="font-medium">
-                                    {activeFertilityInfo === "range"
-                                      ? fertilityVisual.rangeLabel
-                                        ? `Fertile window: ${fertilityVisual.rangeLabel}`
-                                        : "Fertile window unavailable"
-                                      : `Today: ${formatDate(new Date())} (Day ${currentDay})`}
+                                    {activeFertilityInfo === "period"
+                                      ? fertilityVisual.periodLabel
+                                        ? `Period: ${fertilityVisual.periodLabel}`
+                                        : "Period dates unavailable"
+                                      : activeFertilityInfo === "range"
+                                        ? fertilityVisual.rangeLabel
+                                          ? `Fertile window: ${fertilityVisual.rangeLabel}`
+                                          : "Fertile window unavailable"
+                                        : `Today: ${formatDate(new Date())} (Day ${currentDay})`}
                                   </span>
                                   <button
                                     type="button"
@@ -1036,15 +1102,18 @@ export default function InsightsClient({
                     <h3 className="font-semibold text-gray-500 mb-3">
                       Flow Intensity
                     </h3>
-                    {monthlyFlowData.length === 0 ? (
+                    {!hasCurrentMonthFlow ? (
                       <div className="flex flex-col items-center justify-center flex-1 min-h-[260px] text-center px-2">
                         <Droplets className="h-10 w-10 text-pink-400 mb-3" />
                         <p className="text-gray-600 font-medium">
-                          No flow data yet.
+                          {monthlyFlowData.length === 0
+                            ? "No flow data yet."
+                            : "No flow data for this month."}
                         </p>
                         <p className="text-gray-400 text-sm mt-1 mb-4 max-w-xs">
-                          Kindly enter some flow data in Dashboard to see your
-                          flow intensity chart.
+                          {monthlyFlowData.length === 0
+                            ? "Kindly enter some flow data in Dashboard to see your flow intensity chart."
+                            : "Log your flow for the current month in Dashboard to see your flow intensity chart."}
                         </p>
                         <Button
                           onClick={() => router.push("/dashboard")}
@@ -1096,7 +1165,7 @@ export default function InsightsClient({
                     <Brain className="h-12 w-12 text-pink-500 mb-4" />
                     <p className="text-gray-500 text-lg">No cycle data yet.</p>
                     <p className="text-gray-400 text-sm text-center mt-1 mb-4">
-                      Log your periods in Dashboard to unlock Terriva Assistant.
+                      Log your periods in Dashboard to unlock Your Assistant.
                     </p>
                     <Button
                       onClick={() => router.push("/dashboard")}
@@ -1182,7 +1251,7 @@ export default function InsightsClient({
                     </motion.div>
                   )}
 
-                  <Card className="bg-white/80 border-pink-100 backdrop-blur-xl rounded-2xl h-fit">
+                  <Card className="bg-white/90 border-2 border-pink-200/80 shadow-sm backdrop-blur-xl rounded-2xl h-fit">
                     <CardContent className="p-5 md:p-6 space-y-3">
                       <div className="flex items-center justify-between">
                         <div className="flex items-center gap-2 text-xs text-muted-foreground">
@@ -1207,12 +1276,12 @@ export default function InsightsClient({
                           )}
                           <InfoTooltip
                             label="Disclaimer"
-                            text="Clarity responses are informational only and not medical advice. Consult a doctor for persistent or severe symptoms."
+                            text="Assistant responses are informational only and not medical advice. Consult a doctor for persistent or severe symptoms."
                           />
                         </div>
                       </div>
 
-                      <div className="flex flex-col sm:flex-row gap-3 bg-white/70 p-3 rounded-xl border border-gray-200">
+                      <div className="flex flex-col sm:flex-row gap-3 bg-white p-3 rounded-xl border-2 border-primary/25 shadow-xs focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/15 transition-all">
                         <Input
                           placeholder="Ask anything to Terriva..."
                           value={question}

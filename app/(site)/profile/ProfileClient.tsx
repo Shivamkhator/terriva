@@ -60,22 +60,23 @@ const SAFE_PERIOD_MIN = 2;
 const SAFE_PERIOD_MAX = 7;
 
 const EMAIL_LOCK_COOKIE = "terriva_email_lock";
+const CUSTOMIZE_LOCK_COOKIE = "terriva_customize_lock";
 
-function readEmailLockCookie(): boolean {
+function readLockCookie(name: string): boolean {
   if (typeof document === "undefined") return false;
   return document.cookie
     .split(";")
-    .some((part) => part.trim() === `${EMAIL_LOCK_COOKIE}=1`);
+    .some((part) => part.trim() === `${name}=1`);
 }
 
-function writeEmailLockCookie(locked: boolean) {
+function writeLockCookie(name: string, eventName: string, locked: boolean) {
   if (typeof document === "undefined") return;
   if (locked) {
-    document.cookie = `${EMAIL_LOCK_COOKIE}=1; path=/; max-age=31536000; SameSite=Lax`;
+    document.cookie = `${name}=1; path=/; max-age=31536000; SameSite=Lax`;
   } else {
-    document.cookie = `${EMAIL_LOCK_COOKIE}=; path=/; max-age=0; SameSite=Lax`;
+    document.cookie = `${name}=; path=/; max-age=0; SameSite=Lax`;
   }
-  window.dispatchEvent(new Event("terriva-email-lock-change"));
+  window.dispatchEvent(new Event(eventName));
 }
 
 const subscribeEmailLock = (callback: () => void) => {
@@ -83,6 +84,13 @@ const subscribeEmailLock = (callback: () => void) => {
   window.addEventListener("terriva-email-lock-change", callback);
   return () =>
     window.removeEventListener("terriva-email-lock-change", callback);
+};
+
+const subscribeCustomizeLock = (callback: () => void) => {
+  if (typeof window === "undefined") return () => {};
+  window.addEventListener("terriva-customize-lock-change", callback);
+  return () =>
+    window.removeEventListener("terriva-customize-lock-change", callback);
 };
 
 function formatDate(dateStr?: string | null) {
@@ -109,7 +117,12 @@ export default function ProfileClient({
 
   const emailLocked = useSyncExternalStore(
     subscribeEmailLock,
-    readEmailLockCookie,
+    () => readLockCookie(EMAIL_LOCK_COOKIE),
+    () => false,
+  );
+  const customizeLocked = useSyncExternalStore(
+    subscribeCustomizeLock,
+    () => readLockCookie(CUSTOMIZE_LOCK_COOKIE),
     () => false,
   );
 
@@ -139,6 +152,7 @@ export default function ProfileClient({
 
   const avatarSeed =
     user?.email?.trim().toLowerCase() || user?.id || "terriva-user";
+  const username = user?.name?.trim() || user?.email?.split("@")[0] || "";
 
   useEffect(() => {
     if (initialPreferences || !user?.email) {
@@ -229,7 +243,7 @@ export default function ProfileClient({
 
   // 1-second debounced autosave when cycle or period length changes
   useEffect(() => {
-    if (loadingProfile || !hasCycleChanges) return;
+    if (loadingProfile || customizeLocked || !hasCycleChanges) return;
 
     if (autosaveTimerRef.current) {
       clearTimeout(autosaveTimerRef.current);
@@ -249,10 +263,12 @@ export default function ProfileClient({
     periodLength,
     hasCycleChanges,
     loadingProfile,
+    customizeLocked,
     saveCycleDefaults,
   ]);
 
   const handleManualSave = () => {
+    if (customizeLocked) return;
     if (autosaveTimerRef.current) {
       clearTimeout(autosaveTimerRef.current);
     }
@@ -260,6 +276,7 @@ export default function ProfileClient({
   };
 
   const handleResetDefaults = () => {
+    if (customizeLocked) return;
     setCycleLength(28);
     setPeriodLength(5);
   };
@@ -328,7 +345,7 @@ export default function ProfileClient({
                 <div className="mb-1 text-2xl md:text-3xl font-semibold">
                   Profile
                 </div>
-                <p className="opacity-70 text-sm">{user?.email || ""}</p>
+                <p className="opacity-70 text-sm">{username}</p>
               </div>
             </div>
 
@@ -415,84 +432,6 @@ export default function ProfileClient({
                   {passkeyCount > 0 ? `${passkeyCount} active` : "Not set"}
                 </span>
               </div>
-
-              {/* Email Reminders (moved inside Account card with browser-local lock cookie) */}
-              <div className="rounded-xl border border-gray-200 bg-gray-50 px-3 py-3 flex items-center justify-between gap-2">
-                <div>
-                  <p className="text-sm font-semibold text-primary">
-                    Reminders
-                  </p>
-                  <p className="text-xs text-gray-primary">
-                    Get notified before period starts
-                  </p>
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => writeEmailLockCookie(!emailLocked)}
-                    title={
-                      emailLocked
-                        ? "Unlock reminder toggle"
-                        : "Lock reminder toggle"
-                    }
-                    aria-label={
-                      emailLocked
-                        ? "Unlock reminder toggle"
-                        : "Lock reminder toggle"
-                    }
-                    className={`inline-flex items-center justify-center h-8 w-8 rounded-full border transition cursor-pointer ${
-                      emailLocked
-                        ? "bg-primary/10 border-primary/30 text-primary"
-                        : "bg-white border-gray-200 text-gray-400 hover:text-gray-600"
-                    }`}
-                  >
-                    {emailLocked ? (
-                      <Lock className="h-3 w-3" />
-                    ) : (
-                      <Unlock className="h-3 w-3" />
-                    )}
-                  </button>
-
-                  <button
-                    onClick={async () => {
-                      if (emailLocked) return;
-                      const next = !emailEnabled;
-                      setEmailEnabled(next);
-                      setSavingEmailPref(true);
-
-                      try {
-                        const res = await fetch("/api/user/email-preference", {
-                          method: "POST",
-                          headers: { "Content-Type": "application/json" },
-                          body: JSON.stringify({ enabled: next }),
-                        });
-
-                        if (!res.ok) {
-                          // rollback on failure
-                          setEmailEnabled(!next);
-                        } else {
-                          router.refresh();
-                        }
-                      } catch {
-                        setEmailEnabled(!next);
-                      } finally {
-                        setSavingEmailPref(false);
-                      }
-                    }}
-                    disabled={savingEmailPref || emailLocked}
-                    className={`relative inline-flex h-6 w-11 items-center rounded-full transition
-    ${emailEnabled ? "bg-primary" : "bg-gray-primary opacity-30"}
-    ${savingEmailPref || emailLocked ? "cursor-not-allowed opacity-45" : "cursor-pointer"}
-  `}
-                  >
-                    <span
-                      className={`inline-block h-4 w-4 transform rounded-full bg-white transition
-      ${emailEnabled ? "translate-x-6" : "translate-x-1"}
-    `}
-                    />
-                  </button>
-                </div>
-              </div>
             </div>
 
             <div className="pt-2 border-t border-pink-100 space-y-2.5">
@@ -571,19 +510,51 @@ export default function ProfileClient({
                 />
               </div>
 
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={handleResetDefaults}
-                disabled={
-                  loadingProfile || (cycleLength === 28 && periodLength === 5)
-                }
-                className="text-xs text-gray-primary hover:text-primary shrink-0 disabled:text-gray-400 disabled:opacity-100"
-              >
-                <RotateCcw className="h-3 w-3 mr-1.5" />
-                Reset
-              </Button>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() =>
+                    writeLockCookie(
+                      CUSTOMIZE_LOCK_COOKIE,
+                      "terriva-customize-lock-change",
+                      !customizeLocked,
+                    )
+                  }
+                  title={
+                    customizeLocked ? "Unlock customize" : "Lock customize"
+                  }
+                  aria-label={
+                    customizeLocked ? "Unlock customize" : "Lock customize"
+                  }
+                  className={`inline-flex items-center justify-center h-8 w-8 rounded-full border transition cursor-pointer ${
+                    customizeLocked
+                      ? "bg-primary/10 border-primary/30 text-primary"
+                      : "bg-white border-gray-200 text-gray-400 hover:text-gray-600"
+                  }`}
+                >
+                  {customizeLocked ? (
+                    <Lock className="h-3 w-3" />
+                  ) : (
+                    <Unlock className="h-3 w-3" />
+                  )}
+                </button>
+
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={handleResetDefaults}
+                  disabled={
+                    loadingProfile ||
+                    customizeLocked ||
+                    (cycleLength === 28 && periodLength === 5)
+                  }
+                  className="text-xs text-gray-primary hover:text-primary shrink-0 disabled:text-gray-400 disabled:opacity-100"
+                >
+                  <RotateCcw className="h-3 w-3 mr-1.5" />
+                  Reset
+                </Button>
+              </div>
             </div>
 
             {loadingProfile ? (
@@ -598,8 +569,99 @@ export default function ProfileClient({
               </div>
             ) : (
               <div className="space-y-4">
+                {/* Email Reminders */}
+                <div className="rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 flex items-center justify-between gap-2">
+                  <div>
+                    <p className="text-sm font-semibold text-primary">
+                      Reminders
+                    </p>
+                    <p className="text-xs text-gray-primary">
+                      Get notified before period starts
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        writeLockCookie(
+                          EMAIL_LOCK_COOKIE,
+                          "terriva-email-lock-change",
+                          !emailLocked,
+                        )
+                      }
+                      title={
+                        emailLocked
+                          ? "Unlock reminder toggle"
+                          : "Lock reminder toggle"
+                      }
+                      aria-label={
+                        emailLocked
+                          ? "Unlock reminder toggle"
+                          : "Lock reminder toggle"
+                      }
+                      className={`inline-flex items-center justify-center h-8 w-8 rounded-full border transition cursor-pointer ${
+                        emailLocked
+                          ? "bg-primary/10 border-primary/30 text-primary"
+                          : "bg-white border-gray-200 text-gray-400 hover:text-gray-600"
+                      }`}
+                    >
+                      {emailLocked ? (
+                        <Lock className="h-3 w-3" />
+                      ) : (
+                        <Unlock className="h-3 w-3" />
+                      )}
+                    </button>
+
+                    <button
+                      onClick={async () => {
+                        if (emailLocked) return;
+                        const next = !emailEnabled;
+                        setEmailEnabled(next);
+                        setSavingEmailPref(true);
+
+                        try {
+                          const res = await fetch(
+                            "/api/user/email-preference",
+                            {
+                              method: "POST",
+                              headers: { "Content-Type": "application/json" },
+                              body: JSON.stringify({ enabled: next }),
+                            },
+                          );
+
+                          if (!res.ok) {
+                            // rollback on failure
+                            setEmailEnabled(!next);
+                          } else {
+                            router.refresh();
+                          }
+                        } catch {
+                          setEmailEnabled(!next);
+                        } finally {
+                          setSavingEmailPref(false);
+                        }
+                      }}
+                      disabled={savingEmailPref || emailLocked}
+                      className={`relative inline-flex h-6 w-11 items-center rounded-full transition
+    ${emailEnabled ? "bg-primary" : "bg-gray-primary opacity-30"}
+    ${savingEmailPref || emailLocked ? "cursor-not-allowed opacity-45" : "cursor-pointer"}
+  `}
+                    >
+                      <span
+                        className={`inline-block h-4 w-4 transform rounded-full bg-white transition
+      ${emailEnabled ? "translate-x-6" : "translate-x-1"}
+    `}
+                      />
+                    </button>
+                  </div>
+                </div>
+
                 {/* Cycle Length */}
-                <div className="bg-linear-to-r from-pink-50 to-purple-50 rounded-xl p-4 border-2 border-pink-100 space-y-3">
+                <div
+                  className={`bg-linear-to-r from-pink-50 to-purple-50 rounded-xl p-4 border-2 border-pink-100 space-y-3 transition-opacity ${
+                    customizeLocked ? "opacity-60 pointer-events-none" : ""
+                  }`}
+                >
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5">
                       <CalendarDays className="h-4 w-4 text-pink-500" />
@@ -629,7 +691,7 @@ export default function ProfileClient({
                       variant="outline"
                       size="icon"
                       onClick={() => setCycleLength((v) => Math.max(15, v - 1))}
-                      disabled={cycleLength <= 15}
+                      disabled={customizeLocked || cycleLength <= 15}
                       className="h-8 w-8 rounded-full border-pink-200 bg-white shrink-0 disabled:bg-gray-100 disabled:text-gray-400 disabled:opacity-100"
                       aria-label="Decrease cycle length"
                     >
@@ -651,6 +713,7 @@ export default function ProfileClient({
                       crestColor="#ec4899"
                       ariaLabel="Cycle length"
                       className="flex-1 min-w-0"
+                      disabled={customizeLocked}
                       onChange={(v) => setCycleLength(v)}
                     />
 
@@ -659,7 +722,7 @@ export default function ProfileClient({
                       variant="outline"
                       size="icon"
                       onClick={() => setCycleLength((v) => Math.min(60, v + 1))}
-                      disabled={cycleLength >= 60}
+                      disabled={customizeLocked || cycleLength >= 60}
                       className="h-8 w-8 rounded-full border-pink-200 bg-white shrink-0 disabled:bg-gray-100 disabled:text-gray-400 disabled:opacity-100"
                       aria-label="Increase cycle length"
                     >
@@ -676,6 +739,7 @@ export default function ProfileClient({
                     barge={3}
                     shrink={0.04}
                     ariaLabel="Cycle length presets"
+                    disabled={customizeLocked}
                     chipColor="#ffffff"
                     textColor="#5a5a5a"
                     activeColor="#2f4f4f"
@@ -692,7 +756,11 @@ export default function ProfileClient({
                 </div>
 
                 {/* Period Length */}
-                <div className="bg-linear-to-r from-pink-50 to-purple-50 rounded-xl p-4 border-2 border-pink-100 space-y-3">
+                <div
+                  className={`bg-linear-to-r from-pink-50 to-purple-50 rounded-xl p-4 border-2 border-pink-100 space-y-3 transition-opacity ${
+                    customizeLocked ? "opacity-60 pointer-events-none" : ""
+                  }`}
+                >
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5">
                       <Droplets className="h-4 w-4 text-pink-500" />
@@ -722,7 +790,7 @@ export default function ProfileClient({
                       variant="outline"
                       size="icon"
                       onClick={() => setPeriodLength((v) => Math.max(1, v - 1))}
-                      disabled={periodLength <= 1}
+                      disabled={customizeLocked || periodLength <= 1}
                       className="h-8 w-8 rounded-full border-pink-200 bg-white shrink-0 disabled:bg-gray-100 disabled:text-gray-400 disabled:opacity-100"
                       aria-label="Decrease period length"
                     >
@@ -744,6 +812,7 @@ export default function ProfileClient({
                       crestColor="#ec4899"
                       ariaLabel="Period length"
                       className="flex-1 min-w-0"
+                      disabled={customizeLocked}
                       onChange={(v) => setPeriodLength(v)}
                     />
 
@@ -754,7 +823,7 @@ export default function ProfileClient({
                       onClick={() =>
                         setPeriodLength((v) => Math.min(15, v + 1))
                       }
-                      disabled={periodLength >= 15}
+                      disabled={customizeLocked || periodLength >= 15}
                       className="h-8 w-8 rounded-full border-pink-200 bg-white shrink-0 disabled:bg-gray-100 disabled:text-gray-400 disabled:opacity-100"
                       aria-label="Increase period length"
                     >
@@ -771,6 +840,7 @@ export default function ProfileClient({
                     barge={3}
                     shrink={0.04}
                     ariaLabel="Period length presets"
+                    disabled={customizeLocked}
                     chipColor="#ffffff"
                     textColor="#5a5a5a"
                     activeColor="#2f4f4f"
@@ -814,7 +884,9 @@ export default function ProfileClient({
 
                 <Button
                   onClick={handleManualSave}
-                  disabled={!hasCycleChanges || savingCycleDefaults}
+                  disabled={
+                    customizeLocked || !hasCycleChanges || savingCycleDefaults
+                  }
                   className="w-full h-11 bg-primary text-white cursor-pointer disabled:bg-gray-300 disabled:text-gray-500 disabled:opacity-100 disabled:cursor-not-allowed"
                 >
                   {savingCycleDefaults ? (

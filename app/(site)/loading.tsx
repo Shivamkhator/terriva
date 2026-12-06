@@ -1,7 +1,14 @@
 export default function SiteLoading() {
   return (
     <div className="min-h-screen flex items-center justify-center p-4">
-      <div className="h-10 w-10 rounded-full border-3 border-primary/20 border-t-primary animate-spin" />
+      <video
+        src="/Loader.webm"
+        className="mx-auto w-16 h-16"
+        autoPlay
+        loop
+        muted
+        playsInline
+      />
     </div>
   );
 }

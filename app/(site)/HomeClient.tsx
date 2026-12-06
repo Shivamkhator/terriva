@@ -19,15 +19,6 @@ import type { SerializedCycleInsight, SerializedPeriod } from "@/lib/userData";
 const features = [
   {
     id: 1,
-    title: "Get Clarity",
-    subtitle: "CLARITY",
-    description:
-      "Get answers to all your period-related questions with Terriva.",
-    color: "bg-pink-500", // Pink
-    icon: Brain,
-  },
-  {
-    id: 2,
     title: "Effortless Tracking",
     subtitle: "CYCLE",
     description: "Your central hub to log your data instantly.",
@@ -35,13 +26,22 @@ const features = [
     icon: Calendar,
   },
   {
-    id: 3,
+    id: 2,
     title: "Personalized Insights",
     subtitle: "INSIGHTS",
     description:
       "Know your cycle better with predictions & personalized insights.",
     color: "bg-[#FF6F79]", // Coral
     icon: Activity,
+  },
+  {
+    id: 3,
+    title: "Your Assistant",
+    subtitle: "ASSISTANT",
+    description:
+      "Get answers to all your period-related questions with Terriva.",
+    color: "bg-pink-500", // Pink
+    icon: Brain,
   },
   {
     id: 4,
