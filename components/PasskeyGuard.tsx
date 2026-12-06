@@ -33,7 +33,9 @@ export function PasskeyGuard({
   initialHasPasskeys,
   initialPasskeyCount,
 }: PasskeyGuardProps) {
-  const isDev = process.env.NODE_ENV === "development";
+  const isDev =
+    process.env.NODE_ENV === "development" &&
+    process.env.NEXT_PUBLIC_ENABLE_PASSKEY_IN_DEV !== "true";
 
   useEffect(() => {
     if (!userId) return;

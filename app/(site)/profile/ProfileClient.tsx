@@ -347,9 +347,19 @@ export default function ProfileClient({
               defaultPeriodLength: data.defaultPeriodLength,
             },
           });
+          void fetchAllUserDataInParallel(user.id, {
+            includePeriods: false,
+            includeFlows: false,
+            includeInsights: true,
+          }).then((res) => {
+            if (res.unauthorized) {
+              redirectToLoginOnExpiredSession(router);
+            } else if (res.insights !== undefined) {
+              setInsights(res.insights);
+            }
+          });
         }
         toast.success("Preferences auto-saved");
-        router.refresh();
       } catch {
         toast.error("Something went wrong saving preferences");
       } finally {
@@ -432,7 +442,6 @@ export default function ProfileClient({
         });
       }
       toast.success("All cycle data deleted");
-      router.refresh();
     } catch {
       toast.error("Something went wrong deleting data");
     } finally {
@@ -764,7 +773,6 @@ export default function ProfileClient({
                                 },
                               });
                             }
-                            router.refresh();
                           }
                         } catch {
                           setEmailEnabled(!next);

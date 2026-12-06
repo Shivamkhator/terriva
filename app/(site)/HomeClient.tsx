@@ -229,7 +229,12 @@ export default function HomeClient({
     </div>
   );
 }
-const date = new Date();
+const emptySubscribe = () => () => {};
+const getTodayTimestamp = () => {
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  return d.getTime();
+};
 
 function HeroSection({
   insights,
@@ -290,6 +295,11 @@ function HeroSection({
   // --- Scroll parallax ---
   const { scrollY } = useScroll();
   const y = useTransform(scrollY, [0, 1000], [0, 920]);
+  const todayTs = React.useSyncExternalStore(
+    emptySubscribe,
+    getTodayTimestamp,
+    () => 0,
+  );
 
   return (
     <section className="relative z-10 h-screen w-full flex flex-col justify-between p-4 border-b border-primary/10">
@@ -298,7 +308,9 @@ function HeroSection({
         <div className="text-xs md:text-sm tracking-[0.3em] text-black italic">
           {session && periods.length > 0
             ? `Last period • ${formatDate(getLastPeriod(periods)?.startDate)}`
-            : formatDate(date)}
+            : todayTs > 0
+              ? formatDate(new Date(todayTs))
+              : ""}
         </div>
       </nav>
 

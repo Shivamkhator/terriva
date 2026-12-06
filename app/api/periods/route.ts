@@ -89,24 +89,26 @@ export async function POST(req: NextRequest) {
     }
 
     const { startDate, endDate } = validated.data;
-    const userPrefs = await getCachedUserPreferences(userId);
 
-    const period = await prisma.period.upsert({
-      where: {
-        userId_startDate: {
+    const [userPrefs, period] = await Promise.all([
+      getCachedUserPreferences(userId),
+      prisma.period.upsert({
+        where: {
+          userId_startDate: {
+            userId,
+            startDate,
+          },
+        },
+        update: {
+          endDate,
+        },
+        create: {
           userId,
           startDate,
+          endDate,
         },
-      },
-      update: {
-        endDate,
-      },
-      create: {
-        userId,
-        startDate,
-        endDate,
-      },
-    });
+      }),
+    ]);
 
     // Embed in the background so saving returns immediately
     after(async () => {

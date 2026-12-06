@@ -192,7 +192,18 @@ function formatDate(date?: Date) {
 }
 
 function monthKey(date: Date) {
-  return date.toISOString().slice(0, 7);
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  return `${year}-${month}`;
+}
+
+function parseCalendarDate(value: string | Date): Date {
+  if (value instanceof Date) return value;
+  const match = /^(\d{4})-(\d{2})-(\d{2})T00:00:00(?:\.000)?Z$/.exec(value);
+  if (match) {
+    return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+  }
+  return new Date(value);
 }
 
 function daysBetween(start: Date, end: Date) {
@@ -221,8 +232,8 @@ export default function InsightsClient({
     initialPeriods
       ? initialPeriods.map((p) => ({
           ...p,
-          startDate: new Date(p.startDate),
-          endDate: p.endDate ? new Date(p.endDate) : undefined,
+          startDate: parseCalendarDate(p.startDate),
+          endDate: p.endDate ? parseCalendarDate(p.endDate) : undefined,
         }))
       : [],
   );
@@ -348,8 +359,8 @@ export default function InsightsClient({
       setPeriods(
         cached.periods.map((p) => ({
           ...p,
-          startDate: new Date(p.startDate),
-          endDate: p.endDate ? new Date(p.endDate) : undefined,
+          startDate: parseCalendarDate(p.startDate),
+          endDate: p.endDate ? parseCalendarDate(p.endDate) : undefined,
         })),
       );
       setLoadingPeriods(false);
@@ -402,8 +413,8 @@ export default function InsightsClient({
           setPeriods(
             fetched.periods.map((p) => ({
               ...p,
-              startDate: new Date(p.startDate),
-              endDate: p.endDate ? new Date(p.endDate) : undefined,
+              startDate: parseCalendarDate(p.startDate),
+              endDate: p.endDate ? parseCalendarDate(p.endDate) : undefined,
             })),
           );
         }

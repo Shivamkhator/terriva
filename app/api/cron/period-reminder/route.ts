@@ -11,12 +11,26 @@ import {
 } from "@/lib/rateLimit";
 import { jsonError, logServerError } from "@/lib/errorHandler";
 
-function isSameDay(a: Date, b: Date) {
+function isSameUtcDay(a: Date, b: Date) {
   return (
-    a.getFullYear() === b.getFullYear() &&
-    a.getMonth() === b.getMonth() &&
-    a.getDate() === b.getDate()
+    a.getUTCFullYear() === b.getUTCFullYear() &&
+    a.getUTCMonth() === b.getUTCMonth() &&
+    a.getUTCDate() === b.getUTCDate()
   );
+}
+
+function diffUtcCalendarDays(target: Date, from: Date): number {
+  const targetUtc = Date.UTC(
+    target.getUTCFullYear(),
+    target.getUTCMonth(),
+    target.getUTCDate(),
+  );
+  const fromUtc = Date.UTC(
+    from.getUTCFullYear(),
+    from.getUTCMonth(),
+    from.getUTCDate(),
+  );
+  return Math.round((targetUtc - fromUtc) / (1000 * 60 * 60 * 24));
 }
 
 function verifyCronAuthorization(req: Request): boolean {
@@ -31,6 +45,8 @@ function verifyCronAuthorization(req: Request): boolean {
   );
 }
 
+const CRON_BATCH_SIZE = 5;
+
 export async function GET(req: Request) {
   try {
     const rl = checkEndpointRateLimit(req, RATE_LIMIT_POLICIES.cron);
@@ -41,11 +57,37 @@ export async function GET(req: Request) {
     }
 
     const today = new Date();
+    const windowStart = new Date(
+      Date.UTC(
+        today.getUTCFullYear(),
+        today.getUTCMonth(),
+        today.getUTCDate() + 1,
+      ),
+    );
+    const windowEnd = new Date(
+      Date.UTC(
+        today.getUTCFullYear(),
+        today.getUTCMonth(),
+        today.getUTCDate() + 3,
+        23,
+        59,
+        59,
+        999,
+      ),
+    );
+
     const users = await prisma.user.findMany({
       where: {
         emailNotifications: true,
         emailEnc: { not: null },
-        cycleInsight: { isNot: null },
+        cycleInsight: {
+          is: {
+            nextPeriodDate: {
+              gte: windowStart,
+              lte: windowEnd,
+            },
+          },
+        },
       },
       select: {
         emailEnc: true,
@@ -54,49 +96,47 @@ export async function GET(req: Request) {
       },
     });
 
-    for (const user of users) {
+    const dueUsers = users.filter((user) => {
       const insight = user.cycleInsight;
-      if (!insight) continue;
-
-      const { nextPeriodDate, lastPeriodReminderSent } = insight;
-      if (!nextPeriodDate) continue;
-
-      // Idempotency guard
+      if (!insight?.nextPeriodDate) return false;
       if (
-        lastPeriodReminderSent &&
-        isSameDay(lastPeriodReminderSent, today)
+        insight.lastPeriodReminderSent &&
+        isSameUtcDay(insight.lastPeriodReminderSent, today)
       ) {
-        continue;
+        return false;
       }
+      return diffUtcCalendarDays(new Date(insight.nextPeriodDate), today) === 2;
+    });
 
-      const daysLeft = Math.ceil(
-        (new Date(nextPeriodDate).getTime() - Date.now()) /
-          (1000 * 60 * 60 * 24),
+    for (let i = 0; i < dueUsers.length; i += CRON_BATCH_SIZE) {
+      const batch = dueUsers.slice(i, i + CRON_BATCH_SIZE);
+      await Promise.allSettled(
+        batch.map(async (user) => {
+          const insight = user.cycleInsight;
+          if (!insight || !user.emailEnc) return;
+          try {
+            await sendMail({
+              to: decrypt(user.emailEnc),
+              subject: "Period Reminder by Terriva",
+              html: periodReminderEmail({
+                name: user.nameEnc ? decrypt(user.nameEnc) : "there",
+                daysLeft: 2,
+              }),
+            });
+
+            await prisma.cycleInsight.updateMany({
+              where: {
+                userId: insight.userId,
+              },
+              data: {
+                lastPeriodReminderSent: today,
+              },
+            });
+          } catch {
+            logServerError("cron.periodReminder.dispatch");
+          }
+        }),
       );
-
-      if (daysLeft === 2) {
-        try {
-          await sendMail({
-            to: decrypt(user.emailEnc!),
-            subject: "Period Reminder by Terriva",
-            html: periodReminderEmail({
-              name: user.nameEnc ? decrypt(user.nameEnc) : "there",
-              daysLeft,
-            }),
-          });
-
-          await prisma.cycleInsight.updateMany({
-            where: {
-              userId: insight.userId,
-            },
-            data: {
-              lastPeriodReminderSent: today,
-            },
-          });
-        } catch {
-          logServerError("cron.periodReminder.dispatch");
-        }
-      }
     }
 
     return NextResponse.json({ ok: true }, { headers: rl.headers });

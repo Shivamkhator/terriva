@@ -1,11 +1,17 @@
 "use client";
 
-import { MouseEvent, useState, useEffect } from "react";
+import { MouseEvent, useState, useEffect, useSyncExternalStore } from "react";
 import { signIn } from "next-auth/react";
 import { useSession } from "next-auth/react";
+import Link from "next/link";
 import { TypewriterEffectSmooth } from "@/components/ui/typewriter-effect";
 import Image from "next/image";
 import { toast } from "sonner";
+
+const emptySubscribe = () => () => {};
+const getDayIndex = () => new Date().getDay();
+const getStoredEmail = () =>
+  typeof window !== "undefined" ? sessionStorage.getItem("tmail") ?? "" : "";
 
 export default function CheckEmailPage() {
   const handlePrimaryHoverEnter = (e: MouseEvent<HTMLButtonElement>) => {
@@ -24,14 +30,9 @@ export default function CheckEmailPage() {
     e.currentTarget.style.boxShadow = "4px 4px 2px rgb(0, 0, 0)";
   };
 
-  const [email, setEmail] = useState<string>("");
+  const email = useSyncExternalStore(emptySubscribe, getStoredEmail, () => "");
   const callbackUrl = "/";
   const { data: session } = useSession();
-
-  useEffect(() => {
-    const stored = sessionStorage.getItem("tmail");
-    if (stored) setEmail(stored);
-  }, []);
 
   const [cooldown, setCooldown] = useState<number>(0);
   useEffect(() => {
@@ -88,7 +89,7 @@ export default function CheckEmailPage() {
     "https://images.pexels.com/photos/710743/pexels-photo-710743.jpeg?auto=compress&cs=tinysrgb&w=1200",
   ];
 
-  const rand = new Date().getDay();
+  const rand = useSyncExternalStore(emptySubscribe, getDayIndex, () => 0);
 
   return (
     <div className="flex min-h-screen w-full items-center justify-center bg-background">
@@ -111,7 +112,7 @@ export default function CheckEmailPage() {
           <div className="space-y-4 pb-8 bg-background w-full max-w-md">
             {/* Header */}
             <header className="text-center justify-center">
-              <a href="/">
+              <Link href="/">
                 <div
                   className="mb-6 inline-flex h-18 w-18 items-center justify-center rounded-xl z-10"
                   style={{
@@ -127,7 +128,7 @@ export default function CheckEmailPage() {
                     height={72}
                   />
                 </div>
-              </a>
+              </Link>
               <h1 className="text-2xl font-bold text-action">
                 <TypewriterEffectSmooth
                   words={words}

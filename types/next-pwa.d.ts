@@ -1,8 +1,8 @@
 declare module "next-pwa" {
-  import type { NextConfig } from "next"
+  import type { NextConfig } from "next";
 
-  type WithPWA = (config: NextConfig) => NextConfig
-  const withPWA: (options: any) => WithPWA
+  type WithPWA = (config: NextConfig) => NextConfig;
+  const withPWA: (options: Record<string, unknown>) => WithPWA;
 
-  export default withPWA
+  export default withPWA;
 }

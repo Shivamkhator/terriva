@@ -41,7 +41,12 @@ export function clearPasskeyUnlockCookie(res: NextResponse) {
 }
 
 export async function isPasskeyCookieValid(userId?: string): Promise<boolean> {
-  if (process.env.NODE_ENV === "development") return true;
+  if (
+    process.env.NODE_ENV === "development" &&
+    process.env.NEXT_PUBLIC_ENABLE_PASSKEY_IN_DEV !== "true"
+  ) {
+    return true;
+  }
   if (!userId) return false;
 
   try {

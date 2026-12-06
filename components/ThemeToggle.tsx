@@ -1,11 +1,17 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 import { useTheme } from "next-themes";
 import { Moon, Sun } from "lucide-react";
 import { flushSync } from "react-dom";
 import { cn } from "@/lib/utils";
 import { Kbd, KbdGroup } from "@/components/ui/kbd";
+
+const emptySubscribe = () => () => {};
+const getIsMounted = () => true;
+const getIsMac = () =>
+  typeof navigator !== "undefined" &&
+  navigator.platform.toUpperCase().indexOf("MAC") >= 0;
 
 interface AnimatedThemeTogglerProps {
   duration?: number;
@@ -13,8 +19,8 @@ interface AnimatedThemeTogglerProps {
 
 export const ThemeToggle = ({ duration = 400 }: AnimatedThemeTogglerProps) => {
   const { setTheme, theme } = useTheme();
-  const [isMac, setIsMac] = useState(false);
-  const [mounted, setMounted] = useState(false);
+  const mounted = useSyncExternalStore(emptySubscribe, getIsMounted, () => false);
+  const isMac = useSyncExternalStore(emptySubscribe, getIsMac, () => false);
 
   const buttonRef = useRef<HTMLButtonElement>(null);
 
@@ -58,10 +64,6 @@ export const ThemeToggle = ({ duration = 400 }: AnimatedThemeTogglerProps) => {
   }, [theme, duration, setTheme, mounted]);
 
   useEffect(() => {
-    setMounted(true);
-    // Detect Mac
-    setIsMac(navigator.platform.toUpperCase().indexOf("MAC") >= 0);
-
     const onKeyDown = (e: KeyboardEvent) => {
       if (
         (e.ctrlKey || e.metaKey) &&

@@ -1,12 +1,16 @@
 "use client";
 
-import { FormEvent, MouseEvent, useEffect, useState } from "react";
+import { FormEvent, MouseEvent, useEffect, useState, useSyncExternalStore } from "react";
 import { signIn, useSession } from "next-auth/react";
 import { Icon } from "@iconify/react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { TypewriterEffectSmooth } from "@/components/ui/typewriter-effect";
 import Image from "next/image";
 import { toast } from "sonner";
+
+const emptySubscribe = () => () => {};
+const getDayIndex = () => new Date().getDay();
 
 export default function SignInPage() {
   const [email, setEmail] = useState("");
@@ -90,7 +94,7 @@ export default function SignInPage() {
     "https://images.pexels.com/photos/710743/pexels-photo-710743.jpeg?auto=compress&cs=tinysrgb&w=1200",
   ];
 
-  const rand = new Date().getDay();
+  const rand = useSyncExternalStore(emptySubscribe, getDayIndex, () => 0);
 
   return (
     <div className="flex min-h-screen w-full items-center justify-center bg-background">
@@ -113,7 +117,7 @@ export default function SignInPage() {
           <div className="space-y-4 pb-8 bg-background w-full max-w-md">
             {/* Header */}
             <header className="text-center justify-center">
-              <a href="/">
+              <Link href="/">
                 <div
                   className="mb-6 inline-flex h-18 w-18 items-center justify-center rounded-xl z-10"
                   style={{
@@ -129,7 +133,7 @@ export default function SignInPage() {
                     height={72}
                   />
                 </div>
-              </a>
+              </Link>
               <h1 className="text-2xl font-bold text-action">
                 Log in to
                 <TypewriterEffectSmooth

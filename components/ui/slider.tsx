@@ -3,12 +3,10 @@
 import * as React from 'react';
 import * as SliderPrimitive from '@radix-ui/react-slider';
 import { cn } from '@/lib/utils';
-import { GripVertical } from 'lucide-react';
 
 interface SliderProps
   extends React.ComponentProps<typeof SliderPrimitive.Root> {
   labelPosition?: 'top' | 'static';
-  lableContenPos?: 'left' | 'right';
   label?: React.ReactNode | ((value: number | undefined) => React.ReactNode);
 }
 
@@ -21,7 +19,6 @@ const Slider = React.forwardRef<
       className,
       label,
       labelPosition = 'top',
-      lableContenPos = 'right',
       ...props
     },
     ref

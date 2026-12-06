@@ -84,6 +84,15 @@ function toLocalDateKey(date: Date) {
   return `${year}-${month}-${day}`;
 }
 
+function parseCalendarDate(value: string | Date): Date {
+  if (value instanceof Date) return value;
+  const match = /^(\d{4})-(\d{2})-(\d{2})T00:00:00(?:\.000)?Z$/.exec(value);
+  if (match) {
+    return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+  }
+  return new Date(value);
+}
+
 const TIME_GREETINGS = {
   morning: [
     "Rise & Shine",
@@ -175,6 +184,97 @@ const FLOW_STATES = [
   },
 ];
 
+interface HistoryDayContextValue {
+  flowByDateMap: Map<string, DailyFlow>;
+  periodDayMap: Map<string, number>;
+  selectedDate: string | null;
+  onDayTap: (dateStr: string, hasFlow: boolean, isPeriodDay: boolean) => void;
+  onDeleteFlow: (dateStr: string) => void;
+}
+
+const HistoryDayContext = React.createContext<HistoryDayContextValue | null>(
+  null,
+);
+
+function HistoryCalendarDay(props: { day?: { date: Date } }) {
+  const ctx = React.useContext(HistoryDayContext);
+  const { day } = props;
+  if (!day || !ctx) return <div />;
+
+  const date = day.date;
+  const dateStr = toLocalDateKey(date);
+  const flow = ctx.flowByDateMap.get(dateStr);
+  const flowState = flow ? FLOW_STATES[flow.intensity] : null;
+  const periodDayNumber = ctx.periodDayMap.get(dateStr) ?? 0;
+  const isPeriodDay = periodDayNumber > 0;
+  const hasInfo = Boolean(flowState) || isPeriodDay;
+  const isSelected = ctx.selectedDate === dateStr;
+
+  return (
+    <div className="relative w-full h-full flex items-center justify-center group">
+      <div
+        onClick={() => ctx.onDayTap(dateStr, Boolean(flowState), isPeriodDay)}
+        className={`w-[95%] h-[8vh] flex items-center justify-center text-xs md:text-sm font-medium transition-all hover:scale-105 border border-gray-primary/10 rounded-md ${hasInfo ? "cursor-pointer" : "cursor-default"}`}
+        style={{
+          backgroundColor: flowState ? `${flowState.color}` : undefined,
+          color: flowState ? flowState.textColor : undefined,
+          border:
+            flowState || isPeriodDay
+              ? "2px solid rgba(0,0,0,0.3)"
+              : undefined,
+        }}
+      >
+        {date.getDate()}
+      </div>
+
+      {hasInfo && (
+        <div
+          className={`absolute bottom-full mb-2 bg-gray-900 text-white text-xs rounded-lg px-3 py-1.5 whitespace-nowrap z-10 pointer-events-auto transition-opacity items-center gap-2 ${
+            date.getDay() <= 1
+              ? "left-0"
+              : date.getDay() >= 5
+                ? "right-0"
+                : "left-1/2 -translate-x-1/2"
+          } ${isSelected ? "flex opacity-100" : "hidden group-hover:flex"}`}
+        >
+          {flowState && isPeriodDay
+            ? `Day ${periodDayNumber} with ${flowState.label} Flow`
+            : isPeriodDay
+              ? `Day ${periodDayNumber}`
+              : flowState
+                ? `${flowState.label} Flow`
+                : ""}
+
+          {flowState && (
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                ctx.onDeleteFlow(dateStr);
+              }}
+              className="ml-1 p-0.5 rounded hover:bg-red-500/30 transition-colors"
+              title="Delete flow data"
+            >
+              <Trash2 className="h-3 w-3 text-red-400" />
+            </button>
+          )}
+
+          <div
+            className={`absolute top-full -mt-px ${
+              date.getDay() <= 1
+                ? "left-4"
+                : date.getDay() >= 5
+                  ? "right-4"
+                  : "left-1/2 -translate-x-1/2"
+            }`}
+          >
+            <div className="border-4 border-transparent border-t-gray-900" />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function DashboardClient({
   user,
   initialPeriods,
@@ -226,8 +326,8 @@ export default function DashboardClient({
     initialPeriods
       ? initialPeriods.map((p) => ({
           id: p.id,
-          startDate: new Date(p.startDate),
-          endDate: p.endDate ? new Date(p.endDate) : undefined,
+          startDate: parseCalendarDate(p.startDate),
+          endDate: p.endDate ? parseCalendarDate(p.endDate) : undefined,
           dailyFlows: [],
         }))
       : [],
@@ -318,8 +418,8 @@ export default function DashboardClient({
       setPeriods(
         cached.periods.map((p) => ({
           ...p,
-          startDate: new Date(p.startDate),
-          endDate: p.endDate ? new Date(p.endDate) : undefined,
+          startDate: parseCalendarDate(p.startDate),
+          endDate: p.endDate ? parseCalendarDate(p.endDate) : undefined,
           dailyFlows: [],
         })),
       );
@@ -370,8 +470,8 @@ export default function DashboardClient({
           setPeriods(
             fetched.periods.map((p) => ({
               ...p,
-              startDate: new Date(p.startDate),
-              endDate: p.endDate ? new Date(p.endDate) : undefined,
+              startDate: parseCalendarDate(p.startDate),
+              endDate: p.endDate ? parseCalendarDate(p.endDate) : undefined,
               dailyFlows: [],
             })),
           );
@@ -528,7 +628,6 @@ export default function DashboardClient({
             return next;
           });
           toast.success(isAuto ? "Flow auto-saved" : "Flow saved successfully");
-          router.refresh();
         } else {
           const errData = await response.json().catch(() => null);
           toast.error(errData?.error || "Failed to save flow");
@@ -566,8 +665,8 @@ export default function DashboardClient({
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            startDate: fromDate.toISOString(),
-            endDate: toDate ? toDate.toISOString() : null,
+            startDate: toLocalDateKey(fromDate),
+            endDate: toDate ? toLocalDateKey(toDate) : null,
           }),
         });
 
@@ -586,9 +685,9 @@ export default function DashboardClient({
             });
             const entry = {
               id: newPeriod.id,
-              startDate: new Date(newPeriod.startDate),
+              startDate: parseCalendarDate(newPeriod.startDate),
               endDate: newPeriod.endDate
-                ? new Date(newPeriod.endDate)
+                ? parseCalendarDate(newPeriod.endDate)
                 : undefined,
               dailyFlows: periodFlows,
             };
@@ -602,8 +701,8 @@ export default function DashboardClient({
                 periods: next.map((p) => ({
                   id: p.id,
                   userId,
-                  startDate: p.startDate.toISOString(),
-                  endDate: p.endDate ? p.endDate.toISOString() : null,
+                  startDate: toLocalDateKey(p.startDate),
+                  endDate: p.endDate ? toLocalDateKey(p.endDate) : null,
                 })),
               });
             }
@@ -613,7 +712,19 @@ export default function DashboardClient({
           toast.success(
             isAuto ? "Period auto-saved" : "Period saved successfully",
           );
-          router.refresh();
+          if (userId) {
+            void fetchAllUserDataInParallel(userId, {
+              includePeriods: false,
+              includeFlows: false,
+              includeInsights: true,
+            }).then((res) => {
+              if (res.unauthorized) {
+                redirectToLoginOnExpiredSession(router);
+              } else if (res.insights !== undefined) {
+                setInsights(res.insights);
+              }
+            });
+          }
         } else {
           const errData = await response.json().catch(() => null);
           toast.error(errData?.error || "Failed to save period");
@@ -653,13 +764,25 @@ export default function DashboardClient({
             periods: newPeriods.map((p) => ({
               id: p.id,
               userId,
-              startDate: p.startDate.toISOString(),
-              endDate: p.endDate ? p.endDate.toISOString() : null,
+              startDate: toLocalDateKey(p.startDate),
+              endDate: p.endDate ? toLocalDateKey(p.endDate) : null,
             })),
           });
         }
         toast.success("Period deleted");
-        router.refresh();
+        if (userId) {
+          void fetchAllUserDataInParallel(userId, {
+            includePeriods: false,
+            includeFlows: false,
+            includeInsights: true,
+          }).then((res) => {
+            if (res.unauthorized) {
+              redirectToLoginOnExpiredSession(router);
+            } else if (res.insights !== undefined) {
+              setInsights(res.insights);
+            }
+          });
+        }
       } else {
         const errData = await response.json().catch(() => null);
         toast.error(errData?.error || "Failed to delete period");
@@ -701,7 +824,6 @@ export default function DashboardClient({
         });
         setSelectedDate(null);
         toast.success("Flow data deleted");
-        router.refresh();
       } else {
         const errData = await response.json().catch(() => null);
         toast.error(errData?.error || "Failed to delete flow");
@@ -717,7 +839,7 @@ export default function DashboardClient({
     if (!insights?.nextPeriodDate) return null;
     const todayMidnight = new Date();
     todayMidnight.setHours(0, 0, 0, 0);
-    const nextPeriod = new Date(insights.nextPeriodDate);
+    const nextPeriod = parseCalendarDate(insights.nextPeriodDate);
     nextPeriod.setHours(0, 0, 0, 0);
     return Math.floor(
       (nextPeriod.getTime() - todayMidnight.getTime()) / (1000 * 60 * 60 * 24),
@@ -781,6 +903,99 @@ export default function DashboardClient({
       }
     };
   }, [dateRange, hasEnded, savingPeriod, savePeriod]);
+
+  // Precomputed maps and memoized calendar props for O(1) day-cell lookups
+  const flowByDateMap = React.useMemo(() => {
+    const map = new Map<string, DailyFlow>();
+    for (const f of dailyFlows) {
+      map.set(f.date, f);
+    }
+    return map;
+  }, [dailyFlows]);
+
+  const { periodDayMap, periodDateList } = React.useMemo(() => {
+    const dayMap = new Map<string, number>();
+    const dates: Date[] = [];
+
+    for (const period of periods) {
+      const start = new Date(period.startDate);
+      start.setHours(0, 0, 0, 0);
+      const end = period.endDate ? new Date(period.endDate) : new Date(start);
+      end.setHours(0, 0, 0, 0);
+
+      let dayNum = 1;
+      for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
+        const key = toLocalDateKey(d);
+        if (!dayMap.has(key)) {
+          dayMap.set(key, dayNum);
+        }
+        dates.push(new Date(d));
+        dayNum += 1;
+      }
+    }
+
+    return { periodDayMap: dayMap, periodDateList: dates };
+  }, [periods]);
+
+  const historyModifiers = React.useMemo(
+    () => ({
+      period: periodDateList,
+      predicted: insights?.nextPeriodDate
+        ? [parseCalendarDate(insights.nextPeriodDate)]
+        : [],
+    }),
+    [insights?.nextPeriodDate, periodDateList],
+  );
+
+  const historyCalendarComponents = React.useMemo(
+    () => ({ Day: HistoryCalendarDay }),
+    [],
+  );
+
+  const handleHistoryDayTap = React.useCallback(
+    (dateStr: string, hasFlow: boolean, isPeriodDay: boolean) => {
+      if (!hasFlow && !isPeriodDay) {
+        setSelectedDate(null);
+        return;
+      }
+
+      const tracker = tapTrackerRef.current;
+      if (tracker.dateStr !== dateStr) {
+        tracker.dateStr = dateStr;
+        tracker.count = 0;
+      }
+      tracker.count += 1;
+
+      if (tracker.timer) {
+        clearTimeout(tracker.timer);
+      }
+
+      if (tracker.count >= 2 && hasFlow) {
+        tracker.count = 0;
+        setDeleteFlowDate(dateStr);
+        return;
+      }
+
+      tracker.timer = setTimeout(() => {
+        if (tracker.count === 1) {
+          setSelectedDate((prev) => (prev === dateStr ? null : dateStr));
+        }
+        tracker.count = 0;
+      }, 300);
+    },
+    [],
+  );
+
+  const historyDayContextValue = React.useMemo<HistoryDayContextValue>(
+    () => ({
+      flowByDateMap,
+      periodDayMap,
+      selectedDate,
+      onDayTap: handleHistoryDayTap,
+      onDeleteFlow: setDeleteFlowDate,
+    }),
+    [flowByDateMap, handleHistoryDayTap, periodDayMap, selectedDate],
+  );
 
   return (
     <div className="min-h-screen">
@@ -1216,181 +1431,17 @@ export default function DashboardClient({
               </div>
             ) : (
               <div className="space-y-6">
-                <Calendar
-                  mode="single"
-                  month={historyMonth}
-                  onMonthChange={setHistoryMonth}
-                  className="bg-linear-to-br from-white to-pink-50/30 w-full rounded-xl border-2 border-pink-100 p-4"
-                  captionLayout="dropdown"
-                  modifiers={{
-                    period: periods.flatMap((period) => {
-                      const start = new Date(period.startDate);
-                      const end = period.endDate
-                        ? new Date(period.endDate)
-                        : start;
-                      const dates: Date[] = [];
-                      for (
-                        let d = new Date(start);
-                        d <= end;
-                        d.setDate(d.getDate() + 1)
-                      ) {
-                        dates.push(new Date(d));
-                      }
-                      return dates;
-                    }),
-                    predicted: insights?.nextPeriodDate
-                      ? [new Date(insights.nextPeriodDate)]
-                      : [],
-                  }}
-                  components={{
-                    Day: (props: { day?: { date: Date } }) => {
-                      const { day } = props;
-                      if (!day) return <div />;
-
-                      const date = day.date;
-                      const dateStr = toLocalDateKey(date);
-                      const flow = dailyFlows.find((f) => f.date === dateStr);
-                      const flowState = flow
-                        ? FLOW_STATES[flow.intensity]
-                        : null;
-
-                      let isPeriodDay = false;
-                      let periodDayNumber = 0;
-
-                      for (const period of periods) {
-                        const start = new Date(period.startDate);
-                        start.setHours(0, 0, 0, 0);
-                        const end = period.endDate
-                          ? new Date(period.endDate)
-                          : start;
-                        end.setHours(0, 0, 0, 0);
-                        const checkDate = new Date(date);
-                        checkDate.setHours(0, 0, 0, 0);
-
-                        if (checkDate >= start && checkDate <= end) {
-                          isPeriodDay = true;
-                          periodDayNumber =
-                            Math.floor(
-                              (checkDate.getTime() - start.getTime()) /
-                                (1000 * 60 * 60 * 24),
-                            ) + 1;
-                          break;
-                        }
-                      }
-
-                      const hasInfo = flowState || isPeriodDay;
-                      const isSelected = selectedDate === dateStr;
-
-                      const handleTap = () => {
-                        if (!hasInfo) {
-                          setSelectedDate(null);
-                          return;
-                        }
-
-                        const tracker = tapTrackerRef.current;
-                        if (tracker.dateStr !== dateStr) {
-                          tracker.dateStr = dateStr;
-                          tracker.count = 0;
-                        }
-                        tracker.count += 1;
-
-                        if (tracker.timer) {
-                          clearTimeout(tracker.timer);
-                        }
-
-                        if (tracker.count >= 2 && flowState) {
-                          // Double-tap on flow data → open delete confirmation
-                          tracker.count = 0;
-                          setDeleteFlowDate(dateStr);
-                          return;
-                        }
-
-                        tracker.timer = setTimeout(() => {
-                          // Single tap → toggle tooltip
-                          if (tracker.count === 1) {
-                            setSelectedDate(isSelected ? null : dateStr);
-                          }
-                          tracker.count = 0;
-                        }, 300);
-                      };
-
-                      return (
-                        <div className="relative w-full h-full flex items-center justify-center group">
-                          <div
-                            onClick={handleTap}
-                            className={`w-[95%] h-[8vh] flex items-center justify-center text-xs md:text-sm font-medium transition-all hover:scale-105 border border-gray-primary/10 rounded-md ${hasInfo ? "cursor-pointer" : "cursor-default"}`}
-                            style={{
-                              backgroundColor: flowState
-                                ? `${flowState.color}`
-                                : undefined,
-                              color: flowState
-                                ? flowState.textColor
-                                : undefined,
-                              border:
-                                flowState || isPeriodDay
-                                  ? "2px solid rgba(0,0,0,0.3)"
-                                  : undefined,
-                            }}
-                          >
-                            {date.getDate()}
-                          </div>
-
-                          {/* Tooltip - shows on hover OR when clicked */}
-                          {hasInfo && (
-                            <div
-                              className={`absolute bottom-full mb-2 bg-gray-900 text-white text-xs rounded-lg px-3 py-1.5 whitespace-nowrap z-10 pointer-events-auto transition-opacity items-center gap-2 ${
-                                date.getDay() <= 1
-                                  ? "left-0"
-                                  : date.getDay() >= 5
-                                    ? "right-0"
-                                    : "left-1/2 -translate-x-1/2"
-                              } ${
-                                isSelected
-                                  ? "flex opacity-100"
-                                  : "hidden group-hover:flex"
-                              }`}
-                            >
-                              {flowState && isPeriodDay
-                                ? `Day ${periodDayNumber} with ${flowState.label} Flow`
-                                : isPeriodDay
-                                  ? `Day ${periodDayNumber}`
-                                  : flowState
-                                    ? `${flowState.label} Flow`
-                                    : ""}
-
-                              {/* Delete button for flow data (desktop hover) */}
-                              {flowState && (
-                                <button
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    setDeleteFlowDate(dateStr);
-                                  }}
-                                  className="ml-1 p-0.5 rounded hover:bg-red-500/30 transition-colors"
-                                  title="Delete flow data"
-                                >
-                                  <Trash2 className="h-3 w-3 text-red-400" />
-                                </button>
-                              )}
-
-                              {/* Small arrow pointing down */}
-                              <div
-                                className={`absolute top-full -mt-px ${
-                                  date.getDay() <= 1
-                                    ? "left-4"
-                                    : date.getDay() >= 5
-                                      ? "right-4"
-                                      : "left-1/2 -translate-x-1/2"
-                                }`}
-                              >
-                                <div className="border-4 border-transparent border-t-gray-900" />
-                              </div>
-                            </div>
-                          )}
-                        </div>
-                      );
-                    },
-                  }}
-                />
+                <HistoryDayContext.Provider value={historyDayContextValue}>
+                  <Calendar
+                    mode="single"
+                    month={historyMonth}
+                    onMonthChange={setHistoryMonth}
+                    className="bg-linear-to-br from-white to-pink-50/30 w-full rounded-xl border-2 border-pink-100 p-4"
+                    captionLayout="dropdown"
+                    modifiers={historyModifiers}
+                    components={historyCalendarComponents}
+                  />
+                </HistoryDayContext.Provider>
               </div>
             )}
           </CardContent>
