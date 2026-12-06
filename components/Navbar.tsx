@@ -97,6 +97,22 @@ const ICONS = {
   ),
 };
 
+const subscribeAuthStorage = (callback: () => void) => {
+  if (typeof window === "undefined") return () => {};
+  window.addEventListener("storage", callback);
+  return () => window.removeEventListener("storage", callback);
+};
+
+const getCachedLoggedInSnapshot = (): boolean => Boolean(getCachedAuthState());
+const getCachedAvatarSeedSnapshot = (): string => {
+  const cached = getCachedAuthState();
+  return (
+    cached?.email?.trim().toLowerCase() ||
+    cached?.userId ||
+    ""
+  );
+};
+
 export default function Navbar() {
   const { data: session, status } = useSession();
   const pathname = usePathname();
@@ -120,23 +136,23 @@ export default function Navbar() {
   }, [pendingNav, pathname]);
 
   const isActive = (path?: string) => activePath === path;
-  const cachedAuth = React.useSyncExternalStore(
-    (callback) => {
-      if (typeof window === "undefined") return () => {};
-      window.addEventListener("storage", callback);
-      return () => window.removeEventListener("storage", callback);
-    },
-    () => getCachedAuthState(),
-    () => null,
+  const hasCachedAuth = React.useSyncExternalStore(
+    subscribeAuthStorage,
+    getCachedLoggedInSnapshot,
+    () => false,
+  );
+  const cachedAvatarSeed = React.useSyncExternalStore(
+    subscribeAuthStorage,
+    getCachedAvatarSeedSnapshot,
+    () => "",
   );
   const isLoggedIn =
     (status === "authenticated" && !!session) ||
-    (status === "loading" && !!cachedAuth);
+    (status === "loading" && hasCachedAuth);
   const avatarSeed =
     session?.user?.email?.trim().toLowerCase() ||
     session?.user?.id ||
-    cachedAuth?.email?.trim().toLowerCase() ||
-    cachedAuth?.userId ||
+    cachedAvatarSeed ||
     "terriva-user";
 
   const navItems: NavItem[] = [
