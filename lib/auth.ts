@@ -4,6 +4,8 @@ import EmailProvider from "next-auth/providers/email";
 import nodemailer from "nodemailer";
 import { EncryptedPrismaAdapter } from "./encryptedAdapter";
 import { prisma } from "@/lib/prisma";
+import { logServerError } from "@/lib/errorHandler";
+import { validateEmailAddress } from "@/lib/validation";
 
 export const authOptions: NextAuthOptions = {
   adapter: EncryptedPrismaAdapter(),
@@ -30,7 +32,10 @@ export const authOptions: NextAuthOptions = {
       from: process.env.EMAIL_FROM,
 
       async sendVerificationRequest({ identifier, url, provider }) {
-        const { host } = new URL(url);
+        const emailCheck = validateEmailAddress(identifier);
+        if (!emailCheck.ok) {
+          throw new Error("Invalid email address");
+        }
         const transporter = nodemailer.createTransport(provider.server);
 
         const appName = "Terriva";
@@ -131,8 +136,8 @@ export const authOptions: NextAuthOptions = {
               expires: { lt: new Date() },
             },
           });
-        } catch (err) {
-          console.error("Failed to delete expired verification tokens:", err);
+        } catch {
+          logServerError("auth.cleanupVerificationTokens");
         }
       },
     }),

@@ -5,8 +5,21 @@ import { prisma } from "@/lib/prisma";
 import { embedDailyFlow, deleteEmbedding } from "@/lib/embeddings";
 import { hashEmail } from "@/lib/crypto";
 import { getCachedFlows, revalidateUserData } from "@/lib/userData";
+import {
+  checkEndpointRateLimit,
+  RATE_LIMIT_POLICIES,
+  rateLimitExceededResponse,
+} from "@/lib/rateLimit";
+import {
+  parseJsonBody,
+  validateFlowCreateInput,
+  validateFlowDeleteInput,
+} from "@/lib/validation";
+import { jsonError, logServerError } from "@/lib/errorHandler";
 
-async function resolveUserId(session: { user?: { id?: string; email?: string | null } }) {
+async function resolveUserId(session: {
+  user?: { id?: string; email?: string | null };
+}) {
   if (session.user?.id) return session.user.id;
   if (!session.user?.email) return null;
   const user = await prisma.user.findUnique({
@@ -17,23 +30,28 @@ async function resolveUserId(session: { user?: { id?: string; email?: string | n
 }
 
 // GET all flows for current user
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
     const session = await getServerSession(authOptions);
     if (!session?.user?.email) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      const rl = checkEndpointRateLimit(req, RATE_LIMIT_POLICIES.dataRead);
+      if (!rl.allowed) return rateLimitExceededResponse(rl);
+      return jsonError("Unauthorized", 401);
     }
 
     const userId = await resolveUserId(session);
     if (!userId) {
-      return NextResponse.json({ error: "User not found" }, { status: 404 });
+      return jsonError("User not found", 404);
     }
 
+    const rl = checkEndpointRateLimit(req, RATE_LIMIT_POLICIES.dataRead, userId);
+    if (!rl.allowed) return rateLimitExceededResponse(rl);
+
     const flows = await getCachedFlows(userId);
-    return NextResponse.json(flows);
-  } catch (error) {
-    console.error("Error fetching flows:", error);
-    return NextResponse.json({ error: "Failed to fetch flows" }, { status: 500 });
+    return NextResponse.json(flows, { headers: rl.headers });
+  } catch {
+    logServerError("flows.get");
+    return jsonError("Failed to fetch flows", 500);
   }
 }
 
@@ -42,21 +60,52 @@ export async function DELETE(req: NextRequest) {
   try {
     const session = await getServerSession(authOptions);
     if (!session?.user?.email) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      const rl = checkEndpointRateLimit(req, RATE_LIMIT_POLICIES.dataWrite);
+      if (!rl.allowed) return rateLimitExceededResponse(rl);
+      return jsonError("Unauthorized", 401);
     }
 
     const userId = await resolveUserId(session);
     if (!userId) {
-      return NextResponse.json({ error: "User not found" }, { status: 404 });
+      return jsonError("User not found", 404);
     }
 
-    const { date } = await req.json();
+    const rl = checkEndpointRateLimit(
+      req,
+      RATE_LIMIT_POLICIES.dataWrite,
+      userId,
+    );
+    if (!rl.allowed) return rateLimitExceededResponse(rl);
+
+    const parsedBody = await parseJsonBody(req, 8192);
+    if (!parsedBody.ok) {
+      return jsonError(parsedBody.error, 400, rl.headers);
+    }
+
+    const validated = validateFlowDeleteInput(parsedBody.data);
+    if (!validated.ok) {
+      return jsonError(validated.error, 400, rl.headers);
+    }
+
+    const existing = await prisma.dailyFlow.findUnique({
+      where: {
+        userId_date: {
+          userId,
+          date: validated.data.date,
+        },
+      },
+      select: { id: true },
+    });
+
+    if (!existing) {
+      return jsonError("Flow record not found", 404, rl.headers);
+    }
 
     const deletedFlow = await prisma.dailyFlow.delete({
       where: {
         userId_date: {
           userId,
-          date: new Date(date),
+          date: validated.data.date,
         },
       },
       select: { id: true },
@@ -65,10 +114,10 @@ export async function DELETE(req: NextRequest) {
     await deleteEmbedding(userId, "flow", deletedFlow.id);
 
     revalidateUserData(userId);
-    return NextResponse.json({ success: true });
-  } catch (error) {
-    console.error("Error deleting flow:", error);
-    return NextResponse.json({ error: "Failed to delete flow" }, { status: 500 });
+    return NextResponse.json({ success: true }, { headers: rl.headers });
+  } catch {
+    logServerError("flows.delete");
+    return jsonError("Failed to delete flow", 500);
   }
 }
 
@@ -77,21 +126,40 @@ export async function POST(req: NextRequest) {
   try {
     const session = await getServerSession(authOptions);
     if (!session?.user?.email) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      const rl = checkEndpointRateLimit(req, RATE_LIMIT_POLICIES.dataWrite);
+      if (!rl.allowed) return rateLimitExceededResponse(rl);
+      return jsonError("Unauthorized", 401);
     }
 
     const userId = await resolveUserId(session);
     if (!userId) {
-      return NextResponse.json({ error: "User not found" }, { status: 404 });
+      return jsonError("User not found", 404);
     }
 
-    const { date, intensity } = await req.json();
+    const rl = checkEndpointRateLimit(
+      req,
+      RATE_LIMIT_POLICIES.dataWrite,
+      userId,
+    );
+    if (!rl.allowed) return rateLimitExceededResponse(rl);
+
+    const parsedBody = await parseJsonBody(req, 8192);
+    if (!parsedBody.ok) {
+      return jsonError(parsedBody.error, 400, rl.headers);
+    }
+
+    const validated = validateFlowCreateInput(parsedBody.data);
+    if (!validated.ok) {
+      return jsonError(validated.error, 400, rl.headers);
+    }
+
+    const { date, intensity } = validated.data;
 
     const flow = await prisma.dailyFlow.upsert({
       where: {
         userId_date: {
           userId,
-          date: new Date(date),
+          date,
         },
       },
       update: {
@@ -99,7 +167,7 @@ export async function POST(req: NextRequest) {
       },
       create: {
         userId,
-        date: new Date(date),
+        date,
         intensity,
       },
     });
@@ -108,15 +176,15 @@ export async function POST(req: NextRequest) {
     after(async () => {
       try {
         await embedDailyFlow(flow);
-      } catch (err) {
-        console.error("Background flow embedding failed:", err);
+      } catch {
+        logServerError("flows.embedBackground");
       }
     });
 
     revalidateUserData(userId);
-    return NextResponse.json(flow);
-  } catch (error) {
-    console.error("Error saving flow:", error);
-    return NextResponse.json({ error: "Failed to save flow" }, { status: 500 });
+    return NextResponse.json(flow, { headers: rl.headers });
+  } catch {
+    logServerError("flows.post");
+    return jsonError("Failed to save flow", 500);
   }
 }

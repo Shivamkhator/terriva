@@ -5,6 +5,7 @@ import { signIn } from "next-auth/react";
 import { useSession } from "next-auth/react";
 import { TypewriterEffectSmooth } from "@/components/ui/typewriter-effect";
 import Image from "next/image";
+import { toast } from "sonner";
 
 export default function CheckEmailPage() {
   const handlePrimaryHoverEnter = (e: MouseEvent<HTMLButtonElement>) => {
@@ -52,7 +53,22 @@ export default function CheckEmailPage() {
   const handleResend = async () => {
     if (!email || cooldown > 0) return;
     setCooldown(30);
-    await signIn("email", { email, callbackUrl, redirect: false });
+    try {
+      const res = await signIn("email", { email, callbackUrl, redirect: false });
+      if (!res || !res.ok || res.error) {
+        if (res?.status === 429 || res?.error === "TooManyRequests") {
+          toast.error(
+            "Too many attempts. Please wait a moment before resending.",
+          );
+        } else {
+          toast.error("Unable to resend login link. Please try again.");
+        }
+      } else {
+        toast.success("Login link sent");
+      }
+    } catch {
+      toast.error("Unable to resend login link. Please try again.");
+    }
   };
 
   const words = [

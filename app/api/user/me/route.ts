@@ -8,13 +8,33 @@ import {
   getCachedUserPreferences,
   revalidateUserData,
 } from "@/lib/userData";
+import {
+  checkEndpointRateLimit,
+  RATE_LIMIT_POLICIES,
+  rateLimitExceededResponse,
+} from "@/lib/rateLimit";
+import {
+  parseJsonBody,
+  validateUserPreferencesInput,
+} from "@/lib/validation";
+import { jsonError, logServerError } from "@/lib/errorHandler";
 
-export async function GET() {
+export async function GET(req: Request) {
   try {
     const session = await getServerSession(authOptions);
     if (!session?.user?.email) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      const rl = checkEndpointRateLimit(req, RATE_LIMIT_POLICIES.dataRead);
+      if (!rl.allowed) return rateLimitExceededResponse(rl);
+      return jsonError("Unauthorized", 401);
     }
+
+    const accountKey = session.user.id ?? session.user.email;
+    const rl = checkEndpointRateLimit(
+      req,
+      RATE_LIMIT_POLICIES.dataRead,
+      accountKey,
+    );
+    if (!rl.allowed) return rateLimitExceededResponse(rl);
 
     const user = session.user.id
       ? await getCachedUserPreferences(session.user.id)
@@ -28,51 +48,44 @@ export async function GET() {
         });
 
     if (!user) {
-      return NextResponse.json({ error: "User not found" }, { status: 404 });
+      return jsonError("User not found", 404, rl.headers);
     }
 
-    return NextResponse.json(user);
-  } catch (error) {
-    console.error("Error fetching user profile:", error);
-    return NextResponse.json(
-      { error: "Failed to fetch user profile" },
-      { status: 500 },
-    );
+    return NextResponse.json(user, { headers: rl.headers });
+  } catch {
+    logServerError("user.me.get");
+    return jsonError("Failed to fetch user profile", 500);
   }
 }
 
 export async function PATCH(req: Request) {
-  const session = await getServerSession(authOptions);
-  if (!session?.user?.email) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
   try {
-    const body = await req.json();
-    const defaultCycleLength = Number(body.defaultCycleLength);
-    const defaultPeriodLength = Number(body.defaultPeriodLength);
-
-    if (
-      !Number.isInteger(defaultCycleLength) ||
-      defaultCycleLength < 15 ||
-      defaultCycleLength > 60
-    ) {
-      return NextResponse.json(
-        { error: "Cycle length must be between 15 and 60 days." },
-        { status: 400 },
-      );
+    const session = await getServerSession(authOptions);
+    if (!session?.user?.email) {
+      const rl = checkEndpointRateLimit(req, RATE_LIMIT_POLICIES.dataWrite);
+      if (!rl.allowed) return rateLimitExceededResponse(rl);
+      return jsonError("Unauthorized", 401);
     }
 
-    if (
-      !Number.isInteger(defaultPeriodLength) ||
-      defaultPeriodLength < 1 ||
-      defaultPeriodLength > 15
-    ) {
-      return NextResponse.json(
-        { error: "Period length must be between 1 and 15 days." },
-        { status: 400 },
-      );
+    const accountKey = session.user.id ?? session.user.email;
+    const rl = checkEndpointRateLimit(
+      req,
+      RATE_LIMIT_POLICIES.dataWrite,
+      accountKey,
+    );
+    if (!rl.allowed) return rateLimitExceededResponse(rl);
+
+    const parsedBody = await parseJsonBody(req, 8192);
+    if (!parsedBody.ok) {
+      return jsonError(parsedBody.error, 400, rl.headers);
     }
+
+    const validated = validateUserPreferencesInput(parsedBody.data);
+    if (!validated.ok) {
+      return jsonError(validated.error, 400, rl.headers);
+    }
+
+    const { defaultCycleLength, defaultPeriodLength } = validated.data;
 
     const updatedUser = await prisma.user.update({
       where: session.user.id
@@ -120,16 +133,16 @@ export async function PATCH(req: Request) {
 
     revalidateUserData(updatedUser.id);
 
-    return NextResponse.json({
-      emailNotifications: updatedUser.emailNotifications,
-      defaultCycleLength: updatedUser.defaultCycleLength,
-      defaultPeriodLength: updatedUser.defaultPeriodLength,
-    });
-  } catch (error) {
-    console.error("Error updating user preferences:", error);
     return NextResponse.json(
-      { error: "Failed to update preferences" },
-      { status: 500 },
+      {
+        emailNotifications: updatedUser.emailNotifications,
+        defaultCycleLength: updatedUser.defaultCycleLength,
+        defaultPeriodLength: updatedUser.defaultPeriodLength,
+      },
+      { headers: rl.headers },
     );
+  } catch {
+    logServerError("user.me.patch");
+    return jsonError("Failed to update preferences", 500);
   }
 }

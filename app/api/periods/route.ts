@@ -10,8 +10,17 @@ import {
   getCachedUserPreferences,
   revalidateUserData,
 } from "@/lib/userData";
+import {
+  checkEndpointRateLimit,
+  RATE_LIMIT_POLICIES,
+  rateLimitExceededResponse,
+} from "@/lib/rateLimit";
+import { parseJsonBody, validatePeriodCreateInput } from "@/lib/validation";
+import { jsonError, logServerError } from "@/lib/errorHandler";
 
-async function resolveUserId(session: { user?: { id?: string; email?: string | null } }) {
+async function resolveUserId(session: {
+  user?: { id?: string; email?: string | null };
+}) {
   if (session.user?.id) return session.user.id;
   if (!session.user?.email) return null;
   const user = await prisma.user.findUnique({
@@ -22,23 +31,28 @@ async function resolveUserId(session: { user?: { id?: string; email?: string | n
 }
 
 // GET all periods for current user
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
     const session = await getServerSession(authOptions);
     if (!session?.user?.email) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      const rl = checkEndpointRateLimit(req, RATE_LIMIT_POLICIES.dataRead);
+      if (!rl.allowed) return rateLimitExceededResponse(rl);
+      return jsonError("Unauthorized", 401);
     }
 
     const userId = await resolveUserId(session);
     if (!userId) {
-      return NextResponse.json({ error: "User not found" }, { status: 404 });
+      return jsonError("User not found", 404);
     }
 
+    const rl = checkEndpointRateLimit(req, RATE_LIMIT_POLICIES.dataRead, userId);
+    if (!rl.allowed) return rateLimitExceededResponse(rl);
+
     const periods = await getCachedPeriods(userId);
-    return NextResponse.json(periods);
-  } catch (error) {
-    console.error("Error fetching periods:", error);
-    return NextResponse.json({ error: "Failed to fetch periods" }, { status: 500 });
+    return NextResponse.json(periods, { headers: rl.headers });
+  } catch {
+    logServerError("periods.get");
+    return jsonError("Failed to fetch periods", 500);
   }
 }
 
@@ -47,34 +61,50 @@ export async function POST(req: NextRequest) {
   try {
     const session = await getServerSession(authOptions);
     if (!session?.user?.email) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      const rl = checkEndpointRateLimit(req, RATE_LIMIT_POLICIES.dataWrite);
+      if (!rl.allowed) return rateLimitExceededResponse(rl);
+      return jsonError("Unauthorized", 401);
     }
 
     const userId = await resolveUserId(session);
     if (!userId) {
-      return NextResponse.json({ error: "User not found" }, { status: 404 });
+      return jsonError("User not found", 404);
     }
 
-    const [{ startDate, endDate }, userPrefs] = await Promise.all([
-      req.json(),
-      getCachedUserPreferences(userId),
-    ]);
-    const start = new Date(startDate);
+    const rl = checkEndpointRateLimit(
+      req,
+      RATE_LIMIT_POLICIES.dataWrite,
+      userId,
+    );
+    if (!rl.allowed) return rateLimitExceededResponse(rl);
+
+    const parsedBody = await parseJsonBody(req, 8192);
+    if (!parsedBody.ok) {
+      return jsonError(parsedBody.error, 400, rl.headers);
+    }
+
+    const validated = validatePeriodCreateInput(parsedBody.data);
+    if (!validated.ok) {
+      return jsonError(validated.error, 400, rl.headers);
+    }
+
+    const { startDate, endDate } = validated.data;
+    const userPrefs = await getCachedUserPreferences(userId);
 
     const period = await prisma.period.upsert({
       where: {
         userId_startDate: {
           userId,
-          startDate: start,
+          startDate,
         },
       },
       update: {
-        endDate: endDate ? new Date(endDate) : null,
+        endDate,
       },
       create: {
         userId,
-        startDate: start,
-        endDate: endDate ? new Date(endDate) : null,
+        startDate,
+        endDate,
       },
     });
 
@@ -82,8 +112,8 @@ export async function POST(req: NextRequest) {
     after(async () => {
       try {
         await embedPeriodData(period);
-      } catch (err) {
-        console.error("Background period embedding failed:", err);
+      } catch {
+        logServerError("periods.embedBackground");
       }
     });
 
@@ -116,9 +146,9 @@ export async function POST(req: NextRequest) {
     }
 
     revalidateUserData(userId);
-    return NextResponse.json(period);
-  } catch (error) {
-    console.error("Error creating period:", error);
-    return NextResponse.json({ error: "Failed to create period" }, { status: 500 });
+    return NextResponse.json(period, { headers: rl.headers });
+  } catch {
+    logServerError("periods.post");
+    return jsonError("Failed to create period", 500);
   }
 }

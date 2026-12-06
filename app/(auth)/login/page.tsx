@@ -1,34 +1,60 @@
 "use client";
 
-import { FormEvent, MouseEvent, useState } from "react";
-import { signIn } from "next-auth/react";
+import { FormEvent, MouseEvent, useEffect, useState } from "react";
+import { signIn, useSession } from "next-auth/react";
 import { Icon } from "@iconify/react";
 import { useRouter } from "next/navigation";
 import { TypewriterEffectSmooth } from "@/components/ui/typewriter-effect";
 import Image from "next/image";
+import { toast } from "sonner";
 
 export default function SignInPage() {
   const [email, setEmail] = useState("");
   const [status, setStatus] = useState<"idle" | "sending" | "sent">("idle");
 
   const router = useRouter();
-  const callbackUrl = "/";
+  const { data: session, status: sessionStatus } = useSession();
+
+  useEffect(() => {
+    if (sessionStatus === "authenticated" && session?.user) {
+      router.replace("/dashboard");
+    }
+  }, [router, session, sessionStatus]);
 
   const handleEmailLogin = async (e: FormEvent) => {
     e.preventDefault();
-    if (!email) return;
+    const trimmed = email.trim();
+    if (!trimmed) return;
     setStatus("sending");
 
-    sessionStorage.setItem("tmail", email);
+    try {
+      const res = await signIn("email", {
+        email: trimmed,
+        redirect: false,
+        callbackUrl: "/",
+      });
 
-    const res = await signIn("email", {
-      email,
-      redirect: false,
-      callbackUrl: "/",
-    });
+      if (!res || !res.ok || res.error) {
+        setStatus("idle");
+        if (res?.status === 429 || res?.error === "TooManyRequests") {
+          toast.error(
+            "Too many sign-in attempts. Please wait a moment and try again.",
+          );
+        } else {
+          toast.error(
+            "Unable to send sign-in link. Please check your email and try again.",
+          );
+        }
+        return;
+      }
 
-    router.push("/check-email");
-    setStatus("sent");
+      sessionStorage.setItem("tmail", trimmed);
+      router.push("/check-email");
+      setStatus("sent");
+    } catch {
+      setStatus("idle");
+      toast.error("Unable to send sign-in link. Please try again.");
+    }
   };
 
   const handlePrimaryHoverEnter = (e: MouseEvent<HTMLButtonElement>) => {

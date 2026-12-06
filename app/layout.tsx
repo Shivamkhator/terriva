@@ -4,6 +4,8 @@ import Providers from "@/components/Providers";
 import "./globals.css";
 import { Noto_Serif } from "next/font/google";
 import InstallPrompt from "@/components/InstallPrompt";
+import { getServerSession } from "next-auth";
+import { authOptions } from "@/lib/auth";
 
 const notoSerif = Noto_Serif({
   subsets: ["latin"],
@@ -28,15 +30,17 @@ export const viewport = {
   themeColor: "#052b33",
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const session = await getServerSession(authOptions).catch(() => null);
+
   return (
     <html lang="en">
       <head>
-        <meta name="apple-mobile-web-app-capable" content="yes" />
+        <meta name="apple-mobile-mobile-app-capable" content="yes" />
         <meta
           name="apple-mobile-web-app-status-bar-style"
           content="translucent"
@@ -51,7 +55,7 @@ export default function RootLayout({
       </head>
       <body className={notoSerif.className}>
         <InstallPrompt />
-        <Providers attribute="class" defaultTheme="light">
+        <Providers initialSession={session} attribute="class" defaultTheme="light">
           {children}
         </Providers>
         <Toaster

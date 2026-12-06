@@ -1,42 +1,62 @@
-import { NextResponse } from "next/server"
-import { prisma } from "@/lib/prisma"
-import { getServerSession } from "next-auth"
-import { authOptions } from "@/lib/auth"
-import { calculateInsights } from "@/lib/cycleInsights"
-import { deleteEmbedding } from "@/lib/embeddings"
-import { revalidateUserData } from "@/lib/userData"
+import { NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
+import { getServerSession } from "next-auth";
+import { authOptions } from "@/lib/auth";
+import { calculateInsights } from "@/lib/cycleInsights";
+import { deleteEmbedding } from "@/lib/embeddings";
+import { revalidateUserData } from "@/lib/userData";
+import {
+  checkEndpointRateLimit,
+  RATE_LIMIT_POLICIES,
+  rateLimitExceededResponse,
+} from "@/lib/rateLimit";
+import { validateEntityId } from "@/lib/validation";
+import { jsonError, logServerError } from "@/lib/errorHandler";
 
 export async function DELETE(
   req: Request,
-  context: { params: Promise<{ id: string }> }
+  context: { params: Promise<{ id: string }> },
 ) {
-  const { id } = await context.params  // ✅ THIS FIXES EVERYTHING
-
-  const session = await getServerSession(authOptions)
-
-  if (!session?.user?.email) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-  }
-
   try {
+    const { id } = await context.params;
+    const session = await getServerSession(authOptions);
+
+    if (!session?.user?.email || !session?.user?.id) {
+      const rl = checkEndpointRateLimit(req, RATE_LIMIT_POLICIES.dataWrite);
+      if (!rl.allowed) return rateLimitExceededResponse(rl);
+      return jsonError("Unauthorized", 401);
+    }
+
+    const rl = checkEndpointRateLimit(
+      req,
+      RATE_LIMIT_POLICIES.dataWrite,
+      session.user.id,
+    );
+    if (!rl.allowed) return rateLimitExceededResponse(rl);
+
+    const validatedId = validateEntityId(id);
+    if (!validatedId.ok) {
+      return jsonError(validatedId.error, 400, rl.headers);
+    }
+
     const period = await prisma.period.findUnique({
-      where: { id },
-    })
+      where: { id: validatedId.data },
+    });
 
     if (!period) {
-      return NextResponse.json({ error: "Period not found" }, { status: 404 })
+      return jsonError("Period not found", 404, rl.headers);
     }
 
     if (period.userId !== session.user.id) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 })
+      return jsonError("Forbidden", 403, rl.headers);
     }
 
     await Promise.all([
       prisma.period.delete({
-        where: { id },
+        where: { id: validatedId.data },
       }),
-      deleteEmbedding(session.user.id, "period", id),
-    ])
+      deleteEmbedding(session.user.id, "period", validatedId.data),
+    ]);
 
     const [allPeriods, user] = await Promise.all([
       prisma.period.findMany({
@@ -78,15 +98,11 @@ export async function DELETE(
       });
     }
 
+    revalidateUserData(session.user.id);
 
-    revalidateUserData(session.user.id)
-
-    return NextResponse.json({ success: true })
-  } catch (error) {
-    console.error("Error deleting period:", error)
-    return NextResponse.json(
-      { error: "Failed to delete period" },
-      { status: 500 }
-    )
+    return NextResponse.json({ success: true }, { headers: rl.headers });
+  } catch {
+    logServerError("periods.deleteById");
+    return jsonError("Failed to delete period", 500);
   }
 }

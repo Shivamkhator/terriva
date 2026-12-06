@@ -63,9 +63,8 @@ export default function ClarityPage({
             setInsights(data);
           }
         }
-      } catch (err) {
-        console.error("Failed to load insights", err);
-        setInsights(null);
+      } catch {
+        if (isMounted) setInsights(null);
       } finally {
         setLoadingInsights(false);
       }
@@ -107,6 +106,21 @@ export default function ClarityPage({
         ]);
         return;
       }
+
+      if (!res.ok || !data?.answer) {
+        setConversationHistory((prev) => [
+          ...prev,
+          { role: "user", content: currentQuestion },
+          {
+            role: "assistant",
+            content:
+              data?.error ||
+              "Sorry, I couldn't process your question. Please try again.",
+          },
+        ]);
+        return;
+      }
+
       const now = new Date().toLocaleTimeString([], {
         hour: "2-digit",
         minute: "2-digit",

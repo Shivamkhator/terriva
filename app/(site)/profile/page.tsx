@@ -13,10 +13,18 @@ import { isPasskeyCookieValid } from "@/lib/passkeyCookie";
 import { redirect } from "next/navigation";
 import ProfileClient from "./ProfileClient";
 
-export default async function ProfilePage() {
+export default async function ProfilePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ tab?: string }>;
+}) {
   const session = await getServerSession(authOptions);
 
   if (!session) redirect("/login");
+
+  const resolvedParams = await searchParams;
+  const initialTab =
+    resolvedParams?.tab === "customize" ? "customize" : "account";
 
   const userId = session.user?.id;
   const [
@@ -57,9 +65,15 @@ export default async function ProfilePage() {
   };
 
   return (
-    <PasskeyGuard initialUnlocked={initialUnlocked}>
+    <PasskeyGuard
+      userId={userId}
+      initialUnlocked={initialUnlocked}
+      initialHasPasskeys={passkeyCount > 0}
+      initialPasskeyCount={passkeyCount}
+    >
       <ProfileClient
         user={session.user}
+        initialTab={initialTab}
         initialPreferences={initialPreferences}
         initialInsights={initialInsights}
         passkeyCount={passkeyCount}

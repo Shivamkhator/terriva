@@ -1,75 +1,106 @@
-import { NextResponse } from "next/server"
-import { getServerSession } from "next-auth"
-import { authOptions } from "@/lib/auth"
-import { prisma } from "@/lib/prisma"
-import { searchUserData } from "@/lib/embeddings"
-import { genAI } from "@/lib/gemini"
-import { hashEmail } from "@/lib/crypto"
-
+import { NextResponse } from "next/server";
+import { getServerSession } from "next-auth";
+import { authOptions } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
+import { searchUserData } from "@/lib/embeddings";
+import { genAI } from "@/lib/gemini";
+import { hashEmail } from "@/lib/crypto";
+import {
+  checkEndpointRateLimit,
+  RATE_LIMIT_POLICIES,
+  rateLimitExceededResponse,
+} from "@/lib/rateLimit";
+import { parseJsonBody, validateAiChatInput } from "@/lib/validation";
+import { jsonError, logServerError } from "@/lib/errorHandler";
 
 export async function POST(req: Request) {
   try {
-
-    const session = await getServerSession(authOptions)
+    const session = await getServerSession(authOptions);
 
     if (!session?.user?.email) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+      const rl = checkEndpointRateLimit(req, RATE_LIMIT_POLICIES.aiChat);
+      if (!rl.allowed) return rateLimitExceededResponse(rl);
+      return jsonError("Unauthorized", 401);
     }
 
-    let userId = session.user.id
+    let userId = session.user.id;
     if (!userId) {
       const user = await prisma.user.findUnique({
-        where: { emailHash: hashEmail(session.user.email!) },
+        where: { emailHash: hashEmail(session.user.email) },
         select: { id: true },
-      })
-      userId = user?.id ?? ""
+      });
+      userId = user?.id ?? "";
     }
 
     if (!userId) {
-      return NextResponse.json({ error: "User not found" }, { status: 404 })
+      return jsonError("User not found", 404);
     }
 
-    const { question, conversationHistory } = await req.json()
-      
-    if (!question || typeof question !== "string") {
-      return NextResponse.json({ error: "Invalid question" }, { status: 400 })
+    const rl = checkEndpointRateLimit(req, RATE_LIMIT_POLICIES.aiChat, userId);
+    if (!rl.allowed) {
+      return rateLimitExceededResponse(
+        rl,
+        "You're asking questions too quickly. Please wait a moment and try again.",
+      );
     }
 
-    if (conversationHistory && conversationHistory.length >= 10) {
-      return NextResponse.json({
-        error: "Maximum conversation limit reached (5 questions)",
-        limitReached: true
-      }, { status: 400 })
+    const parsedBody = await parseJsonBody(req, 64 * 1024);
+    if (!parsedBody.ok) {
+      return jsonError(parsedBody.error, 400, rl.headers);
     }
+
+    const validated = validateAiChatInput(parsedBody.data);
+    if (!validated.ok) {
+      return jsonError(validated.error, 400, rl.headers);
+    }
+
+    if (validated.data.limitReached) {
+      return NextResponse.json(
+        {
+          error: "Maximum conversation limit reached (5 questions)",
+          limitReached: true,
+        },
+        { status: 400, headers: rl.headers },
+      );
+    }
+
+    const { question, conversationHistory } = validated.data;
 
     // Search for relevant data
-    const results = await searchUserData(userId, question, 7)
+    const results = await searchUserData(userId, question, 7);
 
-    const context = results.length > 0
-      ? results.map(r => `- ${r.content} (${r.source})`).join("\n")
-      : "No relevant data found."
-
+    const context =
+      results.length > 0
+        ? results.map((r) => `- ${r.content} (${r.source})`).join("\n")
+        : "No relevant data found.";
 
     if (results.length === 0) {
-      return NextResponse.json({
-        answer:
-          "I don’t have enough of your cycle data yet to answer that. Try logging more period or flow information first.",
-        sources: [],
-      });
+      return NextResponse.json(
+        {
+          answer:
+            "I don’t have enough of your cycle data yet to answer that. Try logging more period or flow information first.",
+          sources: [],
+        },
+        { headers: rl.headers },
+      );
     }
 
-    let conversationContext = ""
-    if (conversationHistory && conversationHistory.length > 0) {
-      conversationContext = "\n\nPrevious Conversation:\n" + 
-        conversationHistory.map((msg: { role: string; content: string }) => 
-          `${msg.role === 'user' ? 'User' : 'Terriva'}: ${msg.content}`
-        ).join("\n")
+    let conversationContext = "";
+    if (conversationHistory.length > 0) {
+      conversationContext =
+        "\n\nPrevious Conversation:\n" +
+        conversationHistory
+          .map(
+            (msg) =>
+              `${msg.role === "user" ? "User" : "Terriva"}: ${msg.content}`,
+          )
+          .join("\n");
     }
 
     // Generate answer with Gemini 2.5 Flash
     const model = genAI.getGenerativeModel({
-      model: "gemini-2.5-flash"
-    })
+      model: "gemini-2.5-flash",
+    });
 
     const result = await model.generateContent(`
 You are Terriva, a calm, warm, and human-like menstrual health assistant and also a general guide for women's overall well-being.
@@ -107,25 +138,24 @@ User's Question:
 ${question}
 
 Now reply in sweet, friendly human language.
-`)
+`);
 
-    const rawAnswer = result.response.text()
-    const answer = rawAnswer.trim()
+    const rawAnswer = result.response.text();
+    const answer = rawAnswer.trim();
 
-    return NextResponse.json({
-      answer,
-      sources: results.map(r => ({
-        source: r.source,
-        content: r.content,
-        similarity: Number(r.similarity.toFixed(4))
-      }))
-    })
-
+    return NextResponse.json(
+      {
+        answer,
+        sources: results.map((r) => ({
+          source: r.source,
+          content: r.content,
+          similarity: Number(r.similarity.toFixed(4)),
+        })),
+      },
+      { headers: rl.headers },
+    );
   } catch (error: unknown) {
-    console.error("=== AI Chat Error ===")
-    console.error(error)
-
-    const err = error as { status?: number; message?: string }
+    const err = error as { status?: number; message?: string };
     if (err?.status === 429 || err?.message?.includes("quota")) {
       return NextResponse.json(
         {
@@ -133,16 +163,11 @@ Now reply in sweet, friendly human language.
             "I’m getting a little too many questions right now. Please wait a moment and try again.",
           retryAfter: 40,
         },
-        { status: 200 }
-      )
+        { status: 200 },
+      );
     }
 
-    return NextResponse.json(
-      {
-        error: "Failed to process question",
-        details: error instanceof Error ? error.message : String(error)
-      },
-      { status: 500 }
-    )
+    logServerError("ai.chat");
+    return jsonError("Failed to process question", 500);
   }
 }

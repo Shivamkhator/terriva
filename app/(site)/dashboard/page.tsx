@@ -5,6 +5,7 @@ import {
   getCachedPeriods,
   getCachedFlows,
   getCachedInsights,
+  getCachedPasskeyCount,
 } from "@/lib/userData";
 import { isPasskeyCookieValid } from "@/lib/passkeyCookie";
 import { redirect } from "next/navigation";
@@ -16,18 +17,29 @@ export default async function DashboardPage() {
   if (!session) redirect("/login");
 
   const userId = session.user?.id;
-  const [initialPeriods, initialFlows, initialInsights, initialUnlocked] =
-    userId
-      ? await Promise.all([
-          getCachedPeriods(userId).catch(() => undefined),
-          getCachedFlows(userId).catch(() => undefined),
-          getCachedInsights(userId).catch(() => undefined),
-          isPasskeyCookieValid(userId),
-        ])
-      : [undefined, undefined, undefined, false];
+  const [
+    initialPeriods,
+    initialFlows,
+    initialInsights,
+    passkeyCount,
+    initialUnlocked,
+  ] = userId
+    ? await Promise.all([
+        getCachedPeriods(userId).catch(() => undefined),
+        getCachedFlows(userId).catch(() => undefined),
+        getCachedInsights(userId).catch(() => undefined),
+        getCachedPasskeyCount(userId).catch(() => 0),
+        isPasskeyCookieValid(userId),
+      ])
+    : [undefined, undefined, undefined, 0, false];
 
   return (
-    <PasskeyGuard initialUnlocked={initialUnlocked}>
+    <PasskeyGuard
+      userId={userId}
+      initialUnlocked={initialUnlocked}
+      initialHasPasskeys={passkeyCount > 0}
+      initialPasskeyCount={passkeyCount}
+    >
       <DashboardClient
         user={session.user}
         initialPeriods={initialPeriods}

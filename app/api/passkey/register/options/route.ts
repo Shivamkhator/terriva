@@ -4,18 +4,49 @@ import { authOptions } from "@/lib/auth";
 import { generateRegistrationOptions } from "@simplewebauthn/server";
 import { rpID, rpName } from "@/lib/webauthn";
 import { prisma } from "@/lib/prisma";
-import { hashEmail } from "@/lib/crypto";
+import {
+  checkAuthBackoff,
+  RATE_LIMIT_POLICIES,
+  rateLimitExceededResponse,
+} from "@/lib/rateLimit";
+import { jsonError, logServerError } from "@/lib/errorHandler";
 
 function maskEmail(email: string) {
   const [name, domain] = email.split("@");
   return name.slice(0, 2) + "****@" + domain;
 }
 
-export async function POST() {
+export async function POST(req: Request) {
   try {
+    const preCheck = checkAuthBackoff(req, RATE_LIMIT_POLICIES.authChallenge, null, {
+      consumeAttempt: false,
+    });
+    if (!preCheck.allowed) {
+      return rateLimitExceededResponse(
+        preCheck,
+        "Too many registration attempts. Please wait before trying again.",
+      );
+    }
+
     const session = await getServerSession(authOptions);
     if (!session?.user?.id) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      checkAuthBackoff(req, RATE_LIMIT_POLICIES.authChallenge, null, {
+        consumeAttempt: true,
+      });
+      return jsonError("Unauthorized", 401);
+    }
+
+    const rl = checkAuthBackoff(
+      req,
+      RATE_LIMIT_POLICIES.authChallenge,
+      session.user.id,
+      { consumeAttempt: true },
+    );
+    if (!rl.allowed) {
+      return rateLimitExceededResponse(
+        rl,
+        "Too many registration attempts. Please wait before trying again.",
+      );
     }
 
     const existingPasskeys = await prisma.passkey.findMany({
@@ -48,16 +79,13 @@ export async function POST() {
     await prisma.passkeyChallenge.create({
       data: {
         userId: session.user.id,
-        challenge: options.challenge, // Remove the await here
+        challenge: options.challenge,
       },
     });
 
-    return NextResponse.json(options);
-  } catch (error) {
-    console.error("Passkey registration error:", error);
-    return NextResponse.json(
-      { error: "Failed to generate registration options" },
-      { status: 500 },
-    );
+    return NextResponse.json(options, { headers: rl.headers });
+  } catch {
+    logServerError("passkey.register.options");
+    return jsonError("Failed to generate registration options", 500);
   }
 }

@@ -30,6 +30,11 @@ import {
   User as UserIcon,
 } from "lucide-react";
 import { clearLockState } from "@/lib/passkeyLock";
+import {
+  getCachedCycleData,
+  setCachedCycleData,
+  setCachedPasskeyInfo,
+} from "@/lib/clientCache";
 import { Button } from "@/components/ui/button";
 import {
   Tabs,
@@ -46,6 +51,7 @@ import type { SerializedCycleInsight } from "@/lib/userData";
 
 type ProfileClientProps = {
   user: Session["user"];
+  initialTab?: "account" | "customize";
   initialPreferences?: {
     emailNotifications: boolean;
     defaultCycleLength: number;
@@ -101,6 +107,7 @@ const subscribeCustomizeLock = (callback: () => void) => {
 
 export default function ProfileClient({
   user,
+  initialTab = "account",
   initialPreferences,
   initialInsights,
   passkeyCount = 0,
@@ -158,7 +165,34 @@ export default function ProfileClient({
   const emailHandle = user?.email?.split("@")[0] || "";
 
   useEffect(() => {
+    if (!user?.id) return;
+    setCachedPasskeyInfo(user.id, {
+      hasPasskeys: passkeyCount > 0,
+      count: passkeyCount,
+    });
+    if (initialPreferences || initialInsights !== undefined) {
+      setCachedCycleData(user.id, {
+        ...(initialPreferences ? { preferences: initialPreferences } : {}),
+        ...(initialInsights !== undefined ? { insights: initialInsights } : {}),
+      });
+    }
+  }, [initialInsights, initialPreferences, passkeyCount, user?.id]);
+
+  useEffect(() => {
     if (initialPreferences || !user?.email) {
+      setLoadingProfile(false);
+      return;
+    }
+
+    const cachedPrefs = user?.id
+      ? getCachedCycleData(user.id)?.preferences
+      : undefined;
+    if (cachedPrefs) {
+      setEmailEnabled(Boolean(cachedPrefs.emailNotifications));
+      setCycleLength(cachedPrefs.defaultCycleLength);
+      setSavedCycleLength(cachedPrefs.defaultCycleLength);
+      setPeriodLength(cachedPrefs.defaultPeriodLength);
+      setSavedPeriodLength(cachedPrefs.defaultPeriodLength);
       setLoadingProfile(false);
       return;
     }
@@ -180,9 +214,12 @@ export default function ProfileClient({
           setPeriodLength(data.defaultPeriodLength);
           setSavedPeriodLength(data.defaultPeriodLength);
         }
+        if (user?.id) {
+          setCachedCycleData(user.id, { preferences: data });
+        }
       })
-      .catch((err) => {
-        console.error("Failed to load user profile:", err);
+      .catch(() => {
+        toast.error("Failed to load profile preferences");
       })
       .finally(() => {
         setLoadingProfile(false);
@@ -227,16 +264,24 @@ export default function ProfileClient({
         const data = await res.json();
         setSavedCycleLength(data.defaultCycleLength);
         setSavedPeriodLength(data.defaultPeriodLength);
+        if (user?.id) {
+          setCachedCycleData(user.id, {
+            preferences: {
+              emailNotifications: data.emailNotifications,
+              defaultCycleLength: data.defaultCycleLength,
+              defaultPeriodLength: data.defaultPeriodLength,
+            },
+          });
+        }
         toast.success("Preferences auto-saved");
         router.refresh();
-      } catch (error) {
-        console.error("Error saving cycle defaults:", error);
+      } catch {
         toast.error("Something went wrong saving preferences");
       } finally {
         setSavingCycleDefaults(false);
       }
     },
-    [router],
+    [router, user?.id],
   );
 
   // 1-second debounced autosave when cycle or period length changes
@@ -300,10 +345,16 @@ export default function ProfileClient({
 
       setInsights(null);
       setLoggedFlowCount(0);
+      if (user?.id) {
+        setCachedCycleData(user.id, {
+          periods: [],
+          flows: [],
+          insights: null,
+        });
+      }
       toast.success("All cycle data deleted");
       router.refresh();
-    } catch (error) {
-      console.error("Error deleting cycle data:", error);
+    } catch {
       toast.error("Something went wrong deleting data");
     } finally {
       setDeletingData(false);
@@ -311,7 +362,7 @@ export default function ProfileClient({
   };
 
   const handleLogout = () => {
-    clearLockState();
+    clearLockState({ clearCaches: true });
     if (typeof window !== "undefined") {
       sessionStorage.removeItem("terriva_home_redirect_done");
     }
@@ -353,7 +404,7 @@ export default function ProfileClient({
         </div>
 
         {/* Main Tabs: Account + Customize */}
-        <Tabs defaultValue="account" className="w-full mb-24">
+        <Tabs defaultValue={initialTab} className="w-full mb-24">
           <TabsList className="w-full bg-white/80 backdrop-blur-sm">
             <TabsTrigger
               value="account"
@@ -620,6 +671,15 @@ export default function ProfileClient({
                             // rollback on failure
                             setEmailEnabled(!next);
                           } else {
+                            if (user?.id) {
+                              setCachedCycleData(user.id, {
+                                preferences: {
+                                  emailNotifications: next,
+                                  defaultCycleLength: savedCycleLength,
+                                  defaultPeriodLength: savedPeriodLength,
+                                },
+                              });
+                            }
                             router.refresh();
                           }
                         } catch {

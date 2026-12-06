@@ -6,6 +6,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useSession, signIn } from "next-auth/react";
+import { getCachedAuthState } from "@/lib/clientCache";
 import { Blobatar } from "@blobatar/react";
 import "blobatar/motion.css";
 import { ChartAreaIcon } from "lucide-react";
@@ -119,10 +120,23 @@ export default function Navbar() {
   }, [pendingNav, pathname]);
 
   const isActive = (path?: string) => activePath === path;
-  const isLoggedIn = status === "authenticated" && !!session;
+  const cachedAuth = React.useSyncExternalStore(
+    (callback) => {
+      if (typeof window === "undefined") return () => {};
+      window.addEventListener("storage", callback);
+      return () => window.removeEventListener("storage", callback);
+    },
+    () => getCachedAuthState(),
+    () => null,
+  );
+  const isLoggedIn =
+    (status === "authenticated" && !!session) ||
+    (status === "loading" && !!cachedAuth);
   const avatarSeed =
     session?.user?.email?.trim().toLowerCase() ||
     session?.user?.id ||
+    cachedAuth?.email?.trim().toLowerCase() ||
+    cachedAuth?.userId ||
     "terriva-user";
 
   const navItems: NavItem[] = [

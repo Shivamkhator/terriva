@@ -15,6 +15,11 @@ import {
   PreviewCardTrigger,
 } from "@/components/animate-ui/components/base/preview-card";
 import type { SerializedCycleInsight, SerializedPeriod } from "@/lib/userData";
+import {
+  fetchAllUserDataInParallel,
+  getCachedCycleData,
+  setCachedCycleData,
+} from "@/lib/clientCache";
 
 const features = [
   {
@@ -99,6 +104,13 @@ export default function HomeClient({
       return;
     }
 
+    if (session.user?.id && (initialInsights !== undefined || initialPeriods !== undefined)) {
+      setCachedCycleData(session.user.id, {
+        ...(initialInsights !== undefined ? { insights: initialInsights } : {}),
+        ...(initialPeriods !== undefined ? { periods: initialPeriods } : {}),
+      });
+    }
+
     const isRedirectDone =
       typeof window !== "undefined" &&
       sessionStorage.getItem("terriva_home_redirect_done") === "true";
@@ -111,8 +123,22 @@ export default function HomeClient({
       return;
     }
 
-    // If data was preloaded on the server, avoid redundant browser fetches
+    // If data was preloaded on the server, sync into the 10-minute browser cache
     if (initialInsights !== undefined && initialPeriods !== undefined) {
+      if (session.user?.id) {
+        setCachedCycleData(session.user.id, {
+          insights: initialInsights,
+          periods: initialPeriods,
+        });
+      }
+      return;
+    }
+
+    const userId = session.user?.id;
+    const cached = getCachedCycleData(userId);
+    if (cached?.insights !== undefined && cached?.periods !== undefined) {
+      setInsights(cached.insights);
+      setPeriods(cached.periods);
       return;
     }
 
@@ -120,28 +146,40 @@ export default function HomeClient({
       setLoadingInsights(true);
 
       try {
+        if (userId) {
+          const fetched = await fetchAllUserDataInParallel(userId, {
+            includePeriods: true,
+            includeFlows: true,
+            includeInsights: true,
+            includePreferences: true,
+            includePasskeyCheck: true,
+          });
+          if (fetched.insights !== undefined) setInsights(fetched.insights);
+          if (fetched.periods !== undefined) setPeriods(fetched.periods);
+          return;
+        }
+
         const [insRes, perRes] = await Promise.all([
           fetch("/api/insights"),
           fetch("/api/periods"),
         ]);
 
-        let insightsData = null;
         if (insRes.ok) {
-          insightsData = await insRes.json();
+          const insightsData = await insRes.json();
           setInsights(insightsData);
         }
         if (perRes.ok) {
           const periodsData = await perRes.json();
           setPeriods(periodsData);
         }
-      } catch (e) {
-        console.error("Insights load failed", e);
+      } catch {
+        setInsights(null);
       } finally {
         setLoadingInsights(false);
       }
     };
 
-    loadData();
+    void loadData();
   }, [
     session,
     status,

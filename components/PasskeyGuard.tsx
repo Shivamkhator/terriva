@@ -1,12 +1,19 @@
 "use client";
 
-import { ReactNode, useSyncExternalStore } from "react";
-import { getLockState } from "@/lib/passkeyLock";
+import { ReactNode, useEffect, useSyncExternalStore } from "react";
+import { getLockState, setLockState } from "@/lib/passkeyLock";
+import {
+  getCachedPasskeyInfo,
+  setCachedPasskeyInfo,
+} from "@/lib/clientCache";
 import { UnlockScreen } from "@/components/UnlockScreen";
 
 type PasskeyGuardProps = {
   children: ReactNode;
+  userId?: string;
   initialUnlocked?: boolean;
+  initialHasPasskeys?: boolean;
+  initialPasskeyCount?: number;
 };
 
 const subscribe = (callback: () => void) => {
@@ -21,15 +28,46 @@ const subscribe = (callback: () => void) => {
 
 export function PasskeyGuard({
   children,
+  userId,
   initialUnlocked = false,
+  initialHasPasskeys,
+  initialPasskeyCount,
 }: PasskeyGuardProps) {
   const isDev = process.env.NODE_ENV === "development";
+
+  useEffect(() => {
+    if (!userId) return;
+
+    if (initialUnlocked && !isDev) {
+      const existing = getLockState(userId);
+      if (!existing?.isUnlocked) {
+        setLockState({
+          isUnlocked: true,
+          unlockedAt: Date.now(),
+          userId,
+        });
+      }
+    }
+
+    if (typeof initialPasskeyCount === "number") {
+      setCachedPasskeyInfo(userId, {
+        hasPasskeys: initialPasskeyCount > 0,
+        count: initialPasskeyCount,
+      });
+    } else if (typeof initialHasPasskeys === "boolean") {
+      const existing = getCachedPasskeyInfo(userId);
+      setCachedPasskeyInfo(userId, {
+        hasPasskeys: initialHasPasskeys,
+        count: existing?.count ?? (initialHasPasskeys ? 1 : 0),
+      });
+    }
+  }, [initialHasPasskeys, initialPasskeyCount, initialUnlocked, isDev, userId]);
 
   const clientUnlocked = useSyncExternalStore(
     subscribe,
     () => {
       if (isDev || initialUnlocked) return true;
-      return Boolean(getLockState()?.isUnlocked);
+      return Boolean(getLockState(userId)?.isUnlocked);
     },
     () => isDev || initialUnlocked,
   );
@@ -37,6 +75,8 @@ export function PasskeyGuard({
   if (!clientUnlocked) {
     return (
       <UnlockScreen
+        userId={userId}
+        initialHasPasskeys={initialHasPasskeys}
         onUnlock={() => {
           if (typeof window !== "undefined") {
             window.dispatchEvent(new Event("terriva-lock-change"));

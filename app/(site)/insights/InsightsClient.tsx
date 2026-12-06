@@ -38,6 +38,11 @@ import type {
   SerializedFlow,
   SerializedCycleInsight,
 } from "@/lib/userData";
+import {
+  fetchAllUserDataInParallel,
+  getCachedCycleData,
+  setCachedCycleData,
+} from "@/lib/clientCache";
 
 const LineChart = dynamic(() => import("@/components/LineChart"), {
   ssr: false,
@@ -195,12 +200,14 @@ function daysBetween(start: Date, end: Date) {
 }
 
 export default function InsightsClient({
+  user,
   initialTab = "insights",
   initialPeriods,
   initialFlows,
   initialInsights,
   initialDefaults,
 }: CycleClientProps) {
+  const userId = user?.id;
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<"insights" | "clarity">(
     initialTab,
@@ -285,92 +292,151 @@ export default function InsightsClient({
     };
   }, [periods, userDefaults]);
 
+  // Sync SSR props into the 10-minute browser cache
+  useEffect(() => {
+    if (!userId) return;
+    if (
+      initialPeriods !== undefined ||
+      initialFlows !== undefined ||
+      initialInsights !== undefined ||
+      initialDefaults !== undefined
+    ) {
+      const existingPrefs = getCachedCycleData(userId)?.preferences;
+      setCachedCycleData(userId, {
+        ...(initialPeriods !== undefined ? { periods: initialPeriods } : {}),
+        ...(initialFlows !== undefined ? { flows: initialFlows } : {}),
+        ...(initialInsights !== undefined ? { insights: initialInsights } : {}),
+        ...(initialDefaults !== undefined
+          ? {
+              preferences: {
+                emailNotifications: existingPrefs?.emailNotifications ?? false,
+                defaultCycleLength: initialDefaults.defaultCycleLength,
+                defaultPeriodLength: initialDefaults.defaultPeriodLength,
+              },
+            }
+          : {}),
+      });
+    }
+  }, [initialDefaults, initialFlows, initialInsights, initialPeriods, userId]);
+
   useEffect(() => {
     const needPeriods = initialPeriods === undefined;
     const needFlows = initialFlows === undefined;
     const needDefaults = initialDefaults === undefined;
-    if (!needPeriods && !needFlows && !needDefaults) return;
-
-    const loadData = async () => {
-      try {
-        const [periodsRes, flowsRes, userRes] = await Promise.all([
-          needPeriods ? fetch("/api/periods") : Promise.resolve(null),
-          needFlows ? fetch("/api/flows") : Promise.resolve(null),
-          needDefaults ? fetch("/api/user/me") : Promise.resolve(null),
-        ]);
-
-        if (periodsRes?.ok) {
-          const periodsData = await periodsRes.json();
-          setPeriods(
-            periodsData.map(
-              (p: { startDate: string; endDate?: string | null }) => ({
-                ...p,
-                startDate: new Date(p.startDate),
-                endDate: p.endDate ? new Date(p.endDate) : undefined,
-              }),
-            ),
-          );
-        }
-
-        if (flowsRes?.ok) {
-          const flowsData = await flowsRes.json();
-          setDailyFlows(
-            flowsData.map((f: { date: string; intensity: number }) => ({
-              date: new Date(f.date).toISOString().split("T")[0],
-              intensity: f.intensity,
-            })),
-          );
-        }
-
-        if (userRes?.ok) {
-          const userText = await userRes.text();
-          const userData = userText ? JSON.parse(userText) : null;
-          if (userData) {
-            setUserDefaults({
-              defaultCycleLength: userData.defaultCycleLength ?? 28,
-              defaultPeriodLength: userData.defaultPeriodLength ?? 5,
-            });
-          }
-        }
-      } catch (error) {
-        console.error("Error loading data:", error);
-      } finally {
-        setLoadingPeriods(false);
-        setLoadingFlows(false);
-      }
-    };
-    loadData();
-  }, [initialPeriods, initialFlows, initialDefaults]);
-
-  useEffect(() => {
-    if (initialInsights !== undefined) {
+    const needInsights = initialInsights === undefined;
+    if (!needPeriods && !needFlows && !needDefaults && !needInsights) {
+      setLoadingPeriods(false);
+      setLoadingFlows(false);
       setLoadingInsights(false);
       return;
     }
 
+    const cached = getCachedCycleData(userId);
+    const hasCachedPeriods = !needPeriods || cached?.periods !== undefined;
+    const hasCachedFlows = !needFlows || cached?.flows !== undefined;
+    const hasCachedDefaults = !needDefaults || cached?.preferences !== undefined;
+    const hasCachedInsights = !needInsights || cached?.insights !== undefined;
+
+    if (needPeriods && cached?.periods) {
+      setPeriods(
+        cached.periods.map((p) => ({
+          ...p,
+          startDate: new Date(p.startDate),
+          endDate: p.endDate ? new Date(p.endDate) : undefined,
+        })),
+      );
+      setLoadingPeriods(false);
+    }
+
+    if (needFlows && cached?.flows) {
+      setDailyFlows(
+        cached.flows.map((f) => ({
+          date: new Date(f.date).toISOString().split("T")[0],
+          intensity: f.intensity,
+        })),
+      );
+      setLoadingFlows(false);
+    }
+
+    if (needDefaults && cached?.preferences) {
+      setUserDefaults({
+        defaultCycleLength: cached.preferences.defaultCycleLength ?? 28,
+        defaultPeriodLength: cached.preferences.defaultPeriodLength ?? 5,
+      });
+    }
+
+    if (needInsights && cached?.insights !== undefined) {
+      setInsights(cached.insights);
+      setLoadingInsights(false);
+    }
+
+    if (
+      hasCachedPeriods &&
+      hasCachedFlows &&
+      hasCachedDefaults &&
+      hasCachedInsights
+    ) {
+      return;
+    }
+
     let isMounted = true;
-    const loadInsights = async () => {
+    const loadMissingInParallel = async () => {
       try {
-        const res = await fetch("/api/insights");
-        if (!res.ok) {
-          if (isMounted) setInsights(null);
-        } else {
-          const data = await res.json();
-          if (isMounted) setInsights(data);
+        if (userId) {
+          const fetched = await fetchAllUserDataInParallel(userId, {
+            includePeriods: !hasCachedPeriods,
+            includeFlows: !hasCachedFlows,
+            includeInsights: !hasCachedInsights,
+            includePreferences: !hasCachedDefaults,
+          });
+          if (!isMounted) return;
+
+          if (fetched.periods) {
+            setPeriods(
+              fetched.periods.map((p) => ({
+                ...p,
+                startDate: new Date(p.startDate),
+                endDate: p.endDate ? new Date(p.endDate) : undefined,
+              })),
+            );
+          }
+
+          if (fetched.flows) {
+            setDailyFlows(
+              fetched.flows.map((f) => ({
+                date: new Date(f.date).toISOString().split("T")[0],
+                intensity: f.intensity,
+              })),
+            );
+          }
+
+          if (fetched.preferences) {
+            setUserDefaults({
+              defaultCycleLength: fetched.preferences.defaultCycleLength ?? 28,
+              defaultPeriodLength: fetched.preferences.defaultPeriodLength ?? 5,
+            });
+          }
+
+          if (fetched.insights !== undefined) {
+            setInsights(fetched.insights);
+          }
         }
-      } catch (err) {
-        console.error("Failed to load insights", err);
-        setInsights(null);
+      } catch {
+        if (isMounted && needInsights) setInsights(null);
       } finally {
-        setLoadingInsights(false);
+        if (isMounted) {
+          setLoadingPeriods(false);
+          setLoadingFlows(false);
+          setLoadingInsights(false);
+        }
       }
     };
 
-    loadInsights();
+    void loadMissingInParallel();
     return () => {
       isMounted = false;
     };
-  }, [initialInsights]);
+  }, [initialDefaults, initialFlows, initialInsights, initialPeriods, userId]);
 
   const sortedPeriods = useMemo(() => {
     return [...periods].sort(
@@ -730,6 +796,21 @@ export default function InsightsClient({
         ]);
         return;
       }
+
+      if (!res.ok || !data?.answer) {
+        setConversationHistory((prev) => [
+          ...prev,
+          { role: "user", content: currentQuestion },
+          {
+            role: "assistant",
+            content:
+              data?.error ||
+              "Sorry, I couldn't process your question. Please try again.",
+          },
+        ]);
+        return;
+      }
+
       const now = new Date().toLocaleTimeString([], {
         hour: "2-digit",
         minute: "2-digit",

@@ -39,6 +39,11 @@ import type {
   SerializedCycleInsight,
 } from "@/lib/userData";
 import {
+  fetchAllUserDataInParallel,
+  getCachedCycleData,
+  setCachedCycleData,
+} from "@/lib/clientCache";
+import {
   AlertDialog,
   AlertDialogAction,
   AlertDialogCancel,
@@ -169,10 +174,12 @@ const FLOW_STATES = [
 ];
 
 export default function DashboardClient({
+  user,
   initialPeriods,
   initialFlows,
   initialInsights,
 }: DashboardClientProps) {
+  const userId = user?.id;
   const [insights, setInsights] = React.useState<SerializedCycleInsight>(
     initialInsights ?? null,
   );
@@ -273,46 +280,118 @@ export default function DashboardClient({
 
   const skipInitialInsightsFetch = React.useRef(initialInsights !== undefined);
 
+  // Sync SSR props into the 10-minute browser cache
   useEffect(() => {
-    if (initialPeriods && initialFlows) {
+    if (!userId) return;
+    if (
+      initialPeriods !== undefined ||
+      initialFlows !== undefined ||
+      initialInsights !== undefined
+    ) {
+      setCachedCycleData(userId, {
+        ...(initialPeriods !== undefined ? { periods: initialPeriods } : {}),
+        ...(initialFlows !== undefined ? { flows: initialFlows } : {}),
+        ...(initialInsights !== undefined ? { insights: initialInsights } : {}),
+      });
+    }
+  }, [initialFlows, initialInsights, initialPeriods, userId]);
+
+  useEffect(() => {
+    const needPeriods = initialPeriods === undefined;
+    const needFlows = initialFlows === undefined;
+    const needInsights = initialInsights === undefined;
+    if (!needPeriods && !needFlows && !needInsights) {
       setLoadingPeriods(false);
+      setLoadingInsights(false);
       return;
     }
 
-    setLoadingPeriods(true);
-    const loadData = async () => {
-      try {
-        const [periodsRes, flowsRes] = await Promise.all([
-          fetch("/api/periods"),
-          fetch("/api/flows"),
-        ]);
-        if (periodsRes.ok) {
-          const periodsData = await periodsRes.json();
-          setPeriods(
-            periodsData.map((p: SerializedPeriod) => ({
-              ...p,
-              startDate: new Date(p.startDate),
-              endDate: p.endDate ? new Date(p.endDate) : undefined,
-              dailyFlows: [],
-            })),
-          );
-        }
+    const cached = getCachedCycleData(userId);
+    const hasCachedPeriods = !needPeriods || cached?.periods !== undefined;
+    const hasCachedFlows = !needFlows || cached?.flows !== undefined;
+    const hasCachedInsights = !needInsights || cached?.insights !== undefined;
 
-        if (flowsRes.ok) {
-          const flowsData = await flowsRes.json();
-          setDailyFlows(
-            flowsData.map((f: SerializedFlow) => ({
-              date: new Date(f.date).toISOString().split("T")[0],
-              intensity: f.intensity,
-            })),
-          );
+    if (needPeriods && cached?.periods) {
+      setPeriods(
+        cached.periods.map((p) => ({
+          ...p,
+          startDate: new Date(p.startDate),
+          endDate: p.endDate ? new Date(p.endDate) : undefined,
+          dailyFlows: [],
+        })),
+      );
+      setLoadingPeriods(false);
+    }
+
+    if (needFlows && cached?.flows) {
+      setDailyFlows(
+        cached.flows.map((f) => ({
+          date: new Date(f.date).toISOString().split("T")[0],
+          intensity: f.intensity,
+        })),
+      );
+    }
+
+    if (needInsights && cached?.insights !== undefined) {
+      setInsights(cached.insights);
+      setLoadingInsights(false);
+    }
+
+    if (hasCachedPeriods && hasCachedFlows && hasCachedInsights) {
+      return;
+    }
+
+    let isMounted = true;
+    setLoadingPeriods(!hasCachedPeriods);
+
+    const loadMissingInParallel = async () => {
+      try {
+        if (userId) {
+          const fetched = await fetchAllUserDataInParallel(userId, {
+            includePeriods: !hasCachedPeriods,
+            includeFlows: !hasCachedFlows,
+            includeInsights: !hasCachedInsights,
+            includePreferences: true,
+          });
+          if (!isMounted) return;
+          if (fetched.periods) {
+            setPeriods(
+              fetched.periods.map((p) => ({
+                ...p,
+                startDate: new Date(p.startDate),
+                endDate: p.endDate ? new Date(p.endDate) : undefined,
+                dailyFlows: [],
+              })),
+            );
+          }
+          if (fetched.flows) {
+            setDailyFlows(
+              fetched.flows.map((f) => ({
+                date: new Date(f.date).toISOString().split("T")[0],
+                intensity: f.intensity,
+              })),
+            );
+          }
+          if (fetched.insights !== undefined) {
+            setInsights(fetched.insights);
+          }
         }
-      } catch (error) {
-        console.error("Error loading data:", error);
+      } catch {
+        toast.error("Failed to load cycle data");
+      } finally {
+        if (isMounted) {
+          setLoadingPeriods(false);
+          setLoadingInsights(false);
+        }
       }
     };
-    loadData().finally(() => setLoadingPeriods(false));
-  }, [initialPeriods, initialFlows]);
+
+    void loadMissingInParallel();
+    return () => {
+      isMounted = false;
+    };
+  }, [initialFlows, initialInsights, initialPeriods, userId]);
+
   // Sort periods by actual start date (most recent first) for display
   const sortedPeriods = React.useMemo(() => {
     return [...periods].sort(
@@ -325,9 +404,10 @@ export default function DashboardClient({
       skipInitialInsightsFetch.current = false;
       return;
     }
+    if (!userId) return;
 
     let isMounted = true;
-    const loadInsights = async () => {
+    const refreshInsights = async () => {
       try {
         const res = await fetch("/api/insights");
         if (!res.ok) {
@@ -336,21 +416,21 @@ export default function DashboardClient({
           const data = await res.json();
           if (isMounted) {
             setInsights(data);
+            setCachedCycleData(userId, { insights: data });
           }
         }
-      } catch (err) {
-        console.error("Failed to load insights", err);
-        setInsights(null);
+      } catch {
+        if (isMounted) setInsights(null);
       } finally {
-        setLoadingInsights(false);
+        if (isMounted) setLoadingInsights(false);
       }
     };
 
-    loadInsights();
+    void refreshInsights();
     return () => {
       isMounted = false;
     };
-  }, [periods.length, flowDate]);
+  }, [periods.length, flowDate, userId]);
 
   const startDate = dateRange?.from ? formatDate(dateRange.from) : "Start date";
   const endDate = dateRange?.to ? formatDate(dateRange.to) : "End date";
@@ -406,30 +486,39 @@ export default function DashboardClient({
         if (response.ok) {
           setDailyFlows((prev) => {
             const existingIndex = prev.findIndex((f) => f.date === dateStr);
-            if (existingIndex >= 0) {
-              const updated = [...prev];
-              updated[existingIndex] = {
-                date: dateStr,
-                intensity: intensityValue,
-              };
-              return updated;
+            const next =
+              existingIndex >= 0
+                ? prev.map((item, idx) =>
+                    idx === existingIndex
+                      ? { date: dateStr, intensity: intensityValue }
+                      : item,
+                  )
+                : [...prev, { date: dateStr, intensity: intensityValue }];
+            if (userId) {
+              setCachedCycleData(userId, {
+                flows: next.map((f) => ({
+                  id: `${userId}-${f.date}`,
+                  userId,
+                  date: new Date(f.date).toISOString(),
+                  intensity: f.intensity,
+                })),
+              });
             }
-            return [...prev, { date: dateStr, intensity: intensityValue }];
+            return next;
           });
           toast.success(isAuto ? "Flow auto-saved" : "Flow saved successfully");
           router.refresh();
         } else {
-          console.error("Failed to save flow");
-          toast.error("Failed to save flow");
+          const errData = await response.json().catch(() => null);
+          toast.error(errData?.error || "Failed to save flow");
         }
-      } catch (error) {
-        console.error("Error saving flow:", error);
+      } catch {
         toast.error("Something went wrong saving flow");
       } finally {
         setSavingFlow(false);
       }
     },
-    [router],
+    [router, userId],
   );
 
   const handleLogFlow = async () => {
@@ -479,12 +568,21 @@ export default function DashboardClient({
               dailyFlows: periodFlows,
             };
             const idx = prev.findIndex((p) => p.id === newPeriod.id);
-            if (idx >= 0) {
-              const updated = [...prev];
-              updated[idx] = entry;
-              return updated;
+            const next =
+              idx >= 0
+                ? prev.map((item, i) => (i === idx ? entry : item))
+                : [...prev, entry];
+            if (userId) {
+              setCachedCycleData(userId, {
+                periods: next.map((p) => ({
+                  id: p.id,
+                  userId,
+                  startDate: p.startDate.toISOString(),
+                  endDate: p.endDate ? p.endDate.toISOString() : null,
+                })),
+              });
             }
-            return [...prev, entry];
+            return next;
           });
           resetPeriodForm();
           toast.success(
@@ -492,17 +590,16 @@ export default function DashboardClient({
           );
           router.refresh();
         } else {
-          console.error("Failed to save period");
-          toast.error("Failed to save period");
+          const errData = await response.json().catch(() => null);
+          toast.error(errData?.error || "Failed to save period");
         }
-      } catch (error) {
-        console.error("Error saving period:", error);
+      } catch {
         toast.error("Something went wrong saving period");
       } finally {
         setSavingPeriod(false);
       }
     },
-    [dailyFlows, resetPeriodForm, router],
+    [dailyFlows, resetPeriodForm, router, userId],
   );
 
   const handleSavePeriod = async () => {
@@ -522,14 +619,23 @@ export default function DashboardClient({
       if (response.ok) {
         const newPeriods = periods.filter((p) => p.id !== id);
         setPeriods(newPeriods);
+        if (userId) {
+          setCachedCycleData(userId, {
+            periods: newPeriods.map((p) => ({
+              id: p.id,
+              userId,
+              startDate: p.startDate.toISOString(),
+              endDate: p.endDate ? p.endDate.toISOString() : null,
+            })),
+          });
+        }
         toast.success("Period deleted");
         router.refresh();
       } else {
-        console.error("Failed to delete period");
-        toast.error("Failed to delete period");
+        const errData = await response.json().catch(() => null);
+        toast.error(errData?.error || "Failed to delete period");
       }
-    } catch (error) {
-      console.error("Error deleting period:", error);
+    } catch {
       toast.error("Something went wrong");
     } finally {
       setSavingPeriod(false);
@@ -546,16 +652,28 @@ export default function DashboardClient({
       });
 
       if (response.ok) {
-        setDailyFlows((prev) => prev.filter((f) => f.date !== dateStr));
+        setDailyFlows((prev) => {
+          const next = prev.filter((f) => f.date !== dateStr);
+          if (userId) {
+            setCachedCycleData(userId, {
+              flows: next.map((f) => ({
+                id: `${userId}-${f.date}`,
+                userId,
+                date: new Date(f.date).toISOString(),
+                intensity: f.intensity,
+              })),
+            });
+          }
+          return next;
+        });
         setSelectedDate(null);
         toast.success("Flow data deleted");
         router.refresh();
       } else {
-        console.error("Failed to delete flow");
-        toast.error("Failed to delete flow");
+        const errData = await response.json().catch(() => null);
+        toast.error(errData?.error || "Failed to delete flow");
       }
-    } catch (error) {
-      console.error("Error deleting flow:", error);
+    } catch {
       toast.error("Something went wrong");
     } finally {
       setDeleteFlowDate(null);

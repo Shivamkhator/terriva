@@ -1,3 +1,20 @@
+function escapeHtml(value: string): string {
+  return value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+}
+
+function getAppBaseUrl(): string {
+  const configured = process.env.NEXTAUTH_URL?.trim();
+  if (configured && /^https?:\/\//i.test(configured)) {
+    return configured.replace(/\/+$/, "");
+  }
+  return "https://terriva.vercel.app";
+}
+
 export function periodReminderEmail({
   name,
   daysLeft,
@@ -6,9 +23,11 @@ export function periodReminderEmail({
   daysLeft: number;
 }) {
   const appName = "Terriva";
-  return `
-  
+  const baseUrl = getAppBaseUrl();
+  const profileRemindersUrl = `${baseUrl}/profile?tab=customize`;
+  const firstName = escapeHtml(name?.trim().split(/\s+/)[0] || "there");
 
+  return `
          <!DOCTYPE html>
   <html lang="en">
   <head>
@@ -29,6 +48,8 @@ export function periodReminderEmail({
       .message { font-size:15px; color:#374151; margin:0 0 20px 0; line-height:1.5; }
       .cta-wrap { text-align:center; margin:24px 0; }
       .cta { display:inline-block; background:#00adb5; color:#ffffff; text-decoration:none; padding:14px 26px; border-radius:10px; font-weight:700; font-size:16px; box-shadow:0 6px 18px rgba(0,173,181,0.18); }
+      .secondary-cta-wrap { text-align:center; margin:16px 0 8px 0; }
+      .secondary-cta { display:inline-block; background:#f8fafc; color:#052b33; border:1px solid #cbd5e1; text-decoration:none; padding:10px 18px; border-radius:8px; font-weight:600; font-size:13px; }
       .note { font-size:13px; color:#6b7280; margin-top:12px; text-align:center; }
       .fallback { margin-top:18px; font-size:13px; color:#6b7280; word-break:break-all; }
       .footer { background:#041718; padding:20px; text-align:center; color:#94a3b8; font-size:12px; }
@@ -57,7 +78,7 @@ export function periodReminderEmail({
         </div>
 
         <div class="content">
-          <p class="greeting">Hi ${name?.split(" ")[0] || "there"},</p>
+          <p class="greeting">Hi ${firstName},</p>
 
           <p class="message">
         Your next period is expected in 
@@ -66,12 +87,17 @@ export function periodReminderEmail({
 
       <p class="message" style="font-size: 12px; color: #374151; margin-bottom: 24px;">
         Take care, stay hydrated, and listen to your body <span role="img" aria-label="heart">🤍</span>
-
       </p>
 
       <div class="cta-wrap">
-  <a class="cta" href="https://terriva.vercel.app">
+  <a class="cta" href="${baseUrl}">
     Open ${appName}
+  </a>
+</div>
+
+      <div class="secondary-cta-wrap">
+  <a class="secondary-cta" href="${profileRemindersUrl}">
+    Open Profile to Cancel Reminder
   </a>
 </div>
 
@@ -85,8 +111,8 @@ export function periodReminderEmail({
         </div>
         <div class="footer">
         <div style="margin:4px;">
-  <a href="https://terriva.vercel.app/dashboard">
-    Manage email preferences
+  <a href="${profileRemindersUrl}">
+    Open Profile to manage or cancel reminders
   </a>
 </div>
 

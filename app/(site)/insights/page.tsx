@@ -6,6 +6,7 @@ import {
   getCachedFlows,
   getCachedInsights,
   getCachedUserPreferences,
+  getCachedPasskeyCount,
 } from "@/lib/userData";
 import { isPasskeyCookieValid } from "@/lib/passkeyCookie";
 import { redirect } from "next/navigation";
@@ -29,6 +30,7 @@ export default async function InsightsPage({
     initialFlows,
     initialInsights,
     userPrefs,
+    passkeyCount,
     initialUnlocked,
   ] = userId
     ? await Promise.all([
@@ -36,9 +38,10 @@ export default async function InsightsPage({
         getCachedFlows(userId).catch(() => undefined),
         getCachedInsights(userId).catch(() => undefined),
         getCachedUserPreferences(userId).catch(() => null),
+        getCachedPasskeyCount(userId).catch(() => 0),
         isPasskeyCookieValid(userId),
       ])
-    : [undefined, undefined, undefined, null, false];
+    : [undefined, undefined, undefined, null, 0, false];
 
   const initialDefaults = {
     defaultCycleLength: userPrefs?.defaultCycleLength ?? 28,
@@ -46,7 +49,12 @@ export default async function InsightsPage({
   };
 
   return (
-    <PasskeyGuard initialUnlocked={initialUnlocked}>
+    <PasskeyGuard
+      userId={userId}
+      initialUnlocked={initialUnlocked}
+      initialHasPasskeys={passkeyCount > 0}
+      initialPasskeyCount={passkeyCount}
+    >
       <InsightsClient
         user={session.user}
         initialTab={initialTab}
