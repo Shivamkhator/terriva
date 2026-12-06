@@ -4,6 +4,7 @@ import { authOptions } from "@/lib/auth";
 import { generateRegistrationOptions } from "@simplewebauthn/server";
 import { rpID, rpName } from "@/lib/webauthn";
 import { prisma } from "@/lib/prisma";
+import { resolveExistingUserId } from "@/lib/userData";
 import {
   checkAuthBackoff,
   RATE_LIMIT_POLICIES,
@@ -29,7 +30,8 @@ export async function POST(req: Request) {
     }
 
     const session = await getServerSession(authOptions);
-    if (!session?.user?.id) {
+    const userId = await resolveExistingUserId(session);
+    if (!userId || !session?.user) {
       checkAuthBackoff(req, RATE_LIMIT_POLICIES.authChallenge, null, {
         consumeAttempt: true,
       });
@@ -39,7 +41,7 @@ export async function POST(req: Request) {
     const rl = checkAuthBackoff(
       req,
       RATE_LIMIT_POLICIES.authChallenge,
-      session.user.id,
+      userId,
       { consumeAttempt: true },
     );
     if (!rl.allowed) {
@@ -50,16 +52,16 @@ export async function POST(req: Request) {
     }
 
     const existingPasskeys = await prisma.passkey.findMany({
-      where: { userId: session.user.id },
+      where: { userId },
     });
 
     const options = await generateRegistrationOptions({
       rpName,
       rpID,
-      userID: new TextEncoder().encode(session.user.id),
+      userID: new TextEncoder().encode(userId),
       userName: session.user.email
         ? maskEmail(session.user.email)
-        : session.user.id,
+        : userId,
       timeout: 60000,
       attestationType: "none",
       authenticatorSelection: {
@@ -72,13 +74,11 @@ export async function POST(req: Request) {
       })),
     });
 
-    await prisma.passkeyChallenge.deleteMany({
-      where: { userId: session.user.id },
-    });
-
-    await prisma.passkeyChallenge.create({
-      data: {
-        userId: session.user.id,
+    await prisma.passkeyChallenge.upsert({
+      where: { userId },
+      update: { challenge: options.challenge },
+      create: {
+        userId,
         challenge: options.challenge,
       },
     });

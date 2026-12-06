@@ -1,13 +1,7 @@
 import { getServerSession } from "next-auth";
 import { PasskeyGuard } from "@/components/PasskeyGuard";
 import { authOptions } from "@/lib/auth";
-import {
-  getCachedPeriods,
-  getCachedFlows,
-  getCachedInsights,
-  getCachedUserPreferences,
-  getCachedPasskeyCount,
-} from "@/lib/userData";
+import { getUserPageBundle } from "@/lib/userData";
 import { isPasskeyCookieValid } from "@/lib/passkeyCookie";
 import { redirect } from "next/navigation";
 import InsightsClient from "./InsightsClient";
@@ -25,42 +19,46 @@ export default async function InsightsPage({
   const initialTab = resolvedParams?.tab === "clarity" ? "clarity" : "insights";
 
   const userId = session.user?.id;
-  const [
-    initialPeriods,
-    initialFlows,
-    initialInsights,
-    userPrefs,
-    passkeyCount,
-    initialUnlocked,
-  ] = userId
+  const [bundle, initialUnlocked] = userId
     ? await Promise.all([
-        getCachedPeriods(userId).catch(() => undefined),
-        getCachedFlows(userId).catch(() => undefined),
-        getCachedInsights(userId).catch(() => undefined),
-        getCachedUserPreferences(userId).catch(() => null),
-        getCachedPasskeyCount(userId).catch(() => 0),
+        getUserPageBundle(userId, {
+          includePeriods: true,
+          includeFlows: true,
+          includeInsights: true,
+          includePreferences: true,
+          includeCounts: true,
+        }).catch(() => null),
         isPasskeyCookieValid(userId),
       ])
-    : [undefined, undefined, undefined, null, 0, false];
+    : [null, false];
 
-  const initialDefaults = {
-    defaultCycleLength: userPrefs?.defaultCycleLength ?? 28,
-    defaultPeriodLength: userPrefs?.defaultPeriodLength ?? 5,
-  };
+  if (bundle && !bundle.exists) {
+    redirect("/login");
+  }
+
+  const passkeyCount = bundle?.passkeyCount;
+  const initialDefaults = bundle?.preferences
+    ? {
+        defaultCycleLength: bundle.preferences.defaultCycleLength,
+        defaultPeriodLength: bundle.preferences.defaultPeriodLength,
+      }
+    : undefined;
 
   return (
     <PasskeyGuard
       userId={userId}
       initialUnlocked={initialUnlocked}
-      initialHasPasskeys={passkeyCount > 0}
+      initialHasPasskeys={
+        typeof passkeyCount === "number" ? passkeyCount > 0 : undefined
+      }
       initialPasskeyCount={passkeyCount}
     >
       <InsightsClient
         user={session.user}
         initialTab={initialTab}
-        initialPeriods={initialPeriods}
-        initialFlows={initialFlows}
-        initialInsights={initialInsights}
+        initialPeriods={bundle?.periods}
+        initialFlows={bundle?.flows}
+        initialInsights={bundle?.insights}
         initialDefaults={initialDefaults}
       />
     </PasskeyGuard>

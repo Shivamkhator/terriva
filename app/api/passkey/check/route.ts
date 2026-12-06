@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { resolveExistingUserId } from "@/lib/userData";
 import {
   checkEndpointRateLimit,
   RATE_LIMIT_POLICIES,
@@ -12,7 +13,8 @@ import { jsonError, logServerError } from "@/lib/errorHandler";
 export async function GET(req: Request) {
   try {
     const session = await getServerSession(authOptions);
-    if (!session?.user?.id) {
+    const userId = await resolveExistingUserId(session);
+    if (!userId) {
       const rl = checkEndpointRateLimit(req, RATE_LIMIT_POLICIES.dataRead);
       if (!rl.allowed) return rateLimitExceededResponse(rl);
       return jsonError("Unauthorized", 401);
@@ -21,14 +23,14 @@ export async function GET(req: Request) {
     const rl = checkEndpointRateLimit(
       req,
       RATE_LIMIT_POLICIES.dataRead,
-      session.user.id,
+      userId,
     );
     if (!rl.allowed) {
       return rateLimitExceededResponse(rl);
     }
 
     const passkeyCount = await prisma.passkey.count({
-      where: { userId: session.user.id },
+      where: { userId },
     });
 
     return NextResponse.json(

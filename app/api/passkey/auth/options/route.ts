@@ -3,6 +3,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { generateAuthenticationOptions } from "@simplewebauthn/server";
 import { prisma } from "@/lib/prisma";
+import { resolveExistingUserId } from "@/lib/userData";
 import { rpID } from "@/lib/webauthn";
 import {
   checkAuthBackoff,
@@ -24,7 +25,8 @@ export async function POST(req: Request) {
     }
 
     const session = await getServerSession(authOptions);
-    if (!session?.user?.id) {
+    const userId = await resolveExistingUserId(session);
+    if (!userId) {
       checkAuthBackoff(req, RATE_LIMIT_POLICIES.authChallenge, null, {
         consumeAttempt: true,
       });
@@ -34,7 +36,7 @@ export async function POST(req: Request) {
     const rl = checkAuthBackoff(
       req,
       RATE_LIMIT_POLICIES.authChallenge,
-      session.user.id,
+      userId,
       { consumeAttempt: true },
     );
     if (!rl.allowed) {
@@ -45,7 +47,7 @@ export async function POST(req: Request) {
     }
 
     const userPasskeys = await prisma.passkey.findMany({
-      where: { userId: session.user.id },
+      where: { userId },
     });
 
     if (userPasskeys.length === 0) {
@@ -63,9 +65,9 @@ export async function POST(req: Request) {
     });
 
     await prisma.passkeyChallenge.upsert({
-      where: { userId: session.user.id },
+      where: { userId },
       update: { challenge: options.challenge },
-      create: { userId: session.user.id, challenge: options.challenge },
+      create: { userId, challenge: options.challenge },
     });
 
     return NextResponse.json(options, { headers: rl.headers });

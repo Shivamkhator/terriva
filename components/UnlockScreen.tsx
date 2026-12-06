@@ -179,9 +179,20 @@ export function UnlockScreen({
 
         if (!active) return;
 
-        const userHasPasskeys = Boolean(checkData?.hasPasskeys);
+        if (checkRes.status === 401) {
+          router.replace("/login");
+          return;
+        }
+
+        if (!checkRes.ok || !checkData) {
+          setStatusError("Unable to verify passkey status. Please refresh and try again.");
+          setIsLoading(false);
+          return;
+        }
+
+        const userHasPasskeys = Boolean(checkData.hasPasskeys);
         const count =
-          typeof checkData?.count === "number"
+          typeof checkData.count === "number"
             ? checkData.count
             : userHasPasskeys
               ? 1
@@ -207,7 +218,7 @@ export function UnlockScreen({
         }
       } catch {
         if (active) {
-          setHasPasskeys(false);
+          setStatusError("Unable to verify passkey status. Please refresh and try again.");
           setIsLoading(false);
         }
       }
@@ -220,6 +231,7 @@ export function UnlockScreen({
   }, [
     effectiveUserId,
     resolvedInitialHasPasskeys,
+    router,
     runPasskeyAuthentication,
   ]);
 
@@ -232,6 +244,11 @@ export function UnlockScreen({
       });
 
       const options = await res.json().catch(() => null);
+
+      if (res.status === 401) {
+        router.replace("/login");
+        return;
+      }
 
       if (!res.ok || !options?.challenge) {
         setStatusError(
@@ -295,12 +312,18 @@ export function UnlockScreen({
     <div className="flex h-screen items-center justify-center">
       <div className="text-center space-y-2">
         <h2 className="text-xl font-semibold">
-          {hasPasskeys ? "Unlock with Passkey" : "Create Passkey"}
+          {hasPasskeys === null
+            ? "Passkey Lock"
+            : hasPasskeys
+              ? "Unlock with Passkey"
+              : "Create Passkey"}
         </h2>
         <p className="text-sm text-gray-500">
-          {hasPasskeys
-            ? "Verify with your device to continue"
-            : "Create a passkey to secure your account"}
+          {hasPasskeys === null
+            ? "Check your connection and retry"
+            : hasPasskeys
+              ? "Verify with your device to continue"
+              : "Create a passkey to secure your account"}
         </p>
         {statusError && (
           <p className="text-xs text-red-600 max-w-xs mx-auto pt-1">
@@ -309,17 +332,27 @@ export function UnlockScreen({
         )}
         <div className="flex flex-col">
           <button
-            onClick={() =>
-              hasPasskeys ? void runPasskeyAuthentication() : void handleCreate()
-            }
+            onClick={() => {
+              if (hasPasskeys === null) {
+                router.refresh();
+                return;
+              }
+              if (hasPasskeys) {
+                void runPasskeyAuthentication();
+              } else {
+                void handleCreate();
+              }
+            }}
             disabled={isVerifying}
             className="px-4 py-2 mt-6 rounded-lg bg-primary text-white text-lg hover:transform hover:scale-105 disabled:opacity-50"
           >
             {isVerifying
               ? "Verifying..."
-              : hasPasskeys
-                ? "Verify Passkey"
-                : "Create Passkey"}
+              : hasPasskeys === null
+                ? "Retry"
+                : hasPasskeys
+                  ? "Verify Passkey"
+                  : "Create Passkey"}
           </button>
 
           {hasPasskeys && !isVerifying && (

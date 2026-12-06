@@ -1,12 +1,7 @@
 import { getServerSession } from "next-auth";
 import { PasskeyGuard } from "@/components/PasskeyGuard";
 import { authOptions } from "@/lib/auth";
-import {
-  getCachedPeriods,
-  getCachedFlows,
-  getCachedInsights,
-  getCachedPasskeyCount,
-} from "@/lib/userData";
+import { getUserPageBundle } from "@/lib/userData";
 import { isPasskeyCookieValid } from "@/lib/passkeyCookie";
 import { redirect } from "next/navigation";
 import DashboardClient from "./DashboardClient";
@@ -17,34 +12,38 @@ export default async function DashboardPage() {
   if (!session) redirect("/login");
 
   const userId = session.user?.id;
-  const [
-    initialPeriods,
-    initialFlows,
-    initialInsights,
-    passkeyCount,
-    initialUnlocked,
-  ] = userId
+  const [bundle, initialUnlocked] = userId
     ? await Promise.all([
-        getCachedPeriods(userId).catch(() => undefined),
-        getCachedFlows(userId).catch(() => undefined),
-        getCachedInsights(userId).catch(() => undefined),
-        getCachedPasskeyCount(userId).catch(() => 0),
+        getUserPageBundle(userId, {
+          includePeriods: true,
+          includeFlows: true,
+          includeInsights: true,
+          includeCounts: true,
+        }).catch(() => null),
         isPasskeyCookieValid(userId),
       ])
-    : [undefined, undefined, undefined, 0, false];
+    : [null, false];
+
+  if (bundle && !bundle.exists) {
+    redirect("/login");
+  }
+
+  const passkeyCount = bundle?.passkeyCount;
 
   return (
     <PasskeyGuard
       userId={userId}
       initialUnlocked={initialUnlocked}
-      initialHasPasskeys={passkeyCount > 0}
+      initialHasPasskeys={
+        typeof passkeyCount === "number" ? passkeyCount > 0 : undefined
+      }
       initialPasskeyCount={passkeyCount}
     >
       <DashboardClient
         user={session.user}
-        initialPeriods={initialPeriods}
-        initialFlows={initialFlows}
-        initialInsights={initialInsights}
+        initialPeriods={bundle?.periods}
+        initialFlows={bundle?.flows}
+        initialInsights={bundle?.insights}
       />
     </PasskeyGuard>
   );

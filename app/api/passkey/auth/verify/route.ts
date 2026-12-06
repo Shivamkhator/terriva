@@ -3,6 +3,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { verifyAuthenticationResponse } from "@simplewebauthn/server";
 import { prisma } from "@/lib/prisma";
+import { resolveExistingUserId } from "@/lib/userData";
 import { rpID, origin } from "@/lib/webauthn";
 import { setPasskeyUnlockCookie } from "@/lib/passkeyCookie";
 import {
@@ -31,7 +32,8 @@ export async function POST(req: Request) {
     }
 
     const session = await getServerSession(authOptions);
-    if (!session?.user?.id) {
+    const userId = await resolveExistingUserId(session);
+    if (!userId) {
       recordAuthFailure(req, RATE_LIMIT_POLICIES.authVerify, null);
       return jsonError("Unauthorized", 401);
     }
@@ -39,7 +41,7 @@ export async function POST(req: Request) {
     const accountCheck = checkAuthBackoff(
       req,
       RATE_LIMIT_POLICIES.authVerify,
-      session.user.id,
+      userId,
       { consumeAttempt: false },
     );
     if (!accountCheck.allowed) {
@@ -51,29 +53,25 @@ export async function POST(req: Request) {
 
     const parsedBody = await parseJsonBody(req, 32 * 1024);
     if (!parsedBody.ok) {
-      recordAuthFailure(req, RATE_LIMIT_POLICIES.authVerify, session.user.id);
+      recordAuthFailure(req, RATE_LIMIT_POLICIES.authVerify, userId);
       return jsonError("Invalid request payload", 400);
     }
 
     const validated = validatePasskeyAuthVerifyInput(parsedBody.data);
     if (!validated.ok) {
-      recordAuthFailure(req, RATE_LIMIT_POLICIES.authVerify, session.user.id);
+      recordAuthFailure(req, RATE_LIMIT_POLICIES.authVerify, userId);
       return jsonError("Invalid passkey payload", 400);
     }
 
     const assertion = validated.data;
 
     const [challengeRecord, passkey] = await Promise.all([
-      prisma.passkeyChallenge.findUnique({ where: { userId: session.user.id } }),
+      prisma.passkeyChallenge.findUnique({ where: { userId } }),
       prisma.passkey.findUnique({ where: { credentialId: assertion.id } }),
     ]);
 
-    if (
-      !challengeRecord ||
-      !passkey ||
-      passkey.userId !== session.user.id
-    ) {
-      recordAuthFailure(req, RATE_LIMIT_POLICIES.authVerify, session.user.id);
+    if (!challengeRecord || !passkey || passkey.userId !== userId) {
+      recordAuthFailure(req, RATE_LIMIT_POLICIES.authVerify, userId);
       return jsonError("Invalid passkey or challenge", 400);
     }
 
@@ -96,17 +94,17 @@ export async function POST(req: Request) {
       });
 
       await prisma.passkeyChallenge.delete({
-        where: { userId: session.user.id },
+        where: { userId },
       });
 
-      resetAuthBackoff(req, RATE_LIMIT_POLICIES.authVerify, session.user.id);
+      resetAuthBackoff(req, RATE_LIMIT_POLICIES.authVerify, userId);
 
       const res = NextResponse.json({ success: true });
-      setPasskeyUnlockCookie(res, session.user.id);
+      setPasskeyUnlockCookie(res, userId);
       return res;
     }
 
-    recordAuthFailure(req, RATE_LIMIT_POLICIES.authVerify, session.user.id);
+    recordAuthFailure(req, RATE_LIMIT_POLICIES.authVerify, userId);
     return jsonError("Passkey verification failed", 400);
   } catch {
     logServerError("passkey.auth.verify");
