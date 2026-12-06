@@ -17,7 +17,6 @@ import { toast } from "sonner";
 import {
   AlertTriangle,
   CalendarDays,
-  ChevronRightIcon,
   Droplets,
   Lock,
   LogOut,
@@ -26,13 +25,19 @@ import {
   RotateCcw,
   Save,
   ShieldCheck,
-  Sparkles,
   Trash2,
   Unlock,
   User as UserIcon,
 } from "lucide-react";
 import { clearLockState } from "@/lib/passkeyLock";
 import { Button } from "@/components/ui/button";
+import {
+  Tabs,
+  TabsContent,
+  TabsContents,
+  TabsList,
+  TabsTrigger,
+} from "@/components/animate-ui/components/radix/tabs";
 import HoldButton from "@/components/ui/hold-button";
 import JellyRadio from "@/components/ui/jelly-radio";
 import WakeSlider from "@/components/ui/wake-slider";
@@ -93,15 +98,6 @@ const subscribeCustomizeLock = (callback: () => void) => {
   return () =>
     window.removeEventListener("terriva-customize-lock-change", callback);
 };
-
-function formatDate(dateStr?: string | null) {
-  if (!dateStr) return "No data";
-  return new Date(dateStr).toLocaleDateString("en-GB", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  });
-}
 
 export default function ProfileClient({
   user,
@@ -201,11 +197,6 @@ export default function ProfileClient({
   const isPeriodOutOfRange =
     periodLength < SAFE_PERIOD_MIN || periodLength > SAFE_PERIOD_MAX;
   const isOutOfSafeRange = isCycleOutOfRange || isPeriodOutOfRange;
-
-  const activeCycleBase = insights?.avgCycleLength ?? cycleLength;
-  const estOvulationDay = Math.max(1, activeCycleBase - 14);
-  const fertileStartDay = Math.max(1, estOvulationDay - 4);
-  const fertileEndDay = estOvulationDay + 1;
 
   const rangeWarningTitle =
     isCycleOutOfRange && isPeriodOutOfRange
@@ -361,128 +352,131 @@ export default function ProfileClient({
           </div>
         </div>
 
-        {/* Main Content Grid */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch mb-24">
-          {/* Left Column: Account & Email Reminders */}
-          <div className="bg-white/80 backdrop-blur-sm border border-pink-100 rounded-2xl p-4 md:p-6 lg:col-span-5 flex flex-col justify-between gap-4">
-            <div className="space-y-3">
-              <h3 className="font-semibold text-gray-500 flex items-center gap-2">
-                <UserIcon className="h-4 w-4 text-pink-500" />
-                Account
-              </h3>
+        {/* Main Tabs: Account + Customize */}
+        <Tabs defaultValue="account" className="w-full mb-24">
+          <TabsList className="w-full bg-white/80 backdrop-blur-sm">
+            <TabsTrigger
+              value="account"
+              className="text-gray-primary data-[state=active]:text-primary rounded-2xl flex items-center gap-1.5"
+            >
+              <UserIcon className="h-3.5 w-3.5" />
+              Account
+            </TabsTrigger>
+            <TabsTrigger
+              value="customize"
+              className="text-gray-primary data-[state=active]:text-primary rounded-2xl flex items-center gap-1.5"
+            >
+              <CalendarDays className="h-3.5 w-3.5" />
+              Customize
+            </TabsTrigger>
+          </TabsList>
 
-              <div className="p-3 bg-linear-to-r from-pink-50 to-purple-50 rounded-xl border-2 border-pink-100 grid grid-cols-2 gap-2">
-                <div className="p-2.5 rounded-lg bg-white/70 border border-pink-100">
-                  <p className="text-[11px] uppercase text-gray-400 font-bold">
-                    Logged Periods
-                  </p>
-                  <p className="font-semibold text-base text-gray-700 mt-0.5">
-                    {insights ? insights.totalPeriods : "No data"}
-                  </p>
+          <TabsContents>
+            {/* TAB 1: ACCOUNT */}
+            <TabsContent value="account">
+              <div className="bg-white/80 backdrop-blur-sm border border-pink-100 rounded-2xl p-4 md:p-6 flex flex-col justify-between gap-6">
+                <div className="space-y-3">
+                  <h3 className="font-semibold text-gray-500 flex items-center gap-2">
+                    <UserIcon className="h-4 w-4 text-pink-500" />
+                    Account
+                  </h3>
+
+                  <div className="p-3 bg-linear-to-r from-pink-50 to-purple-50 rounded-xl border-2 border-pink-100 grid grid-cols-2 gap-2">
+                    <div className="p-2.5 rounded-lg bg-white/70 border border-pink-100">
+                      <p className="text-[11px] uppercase text-gray-400 font-bold">
+                        Logged Periods
+                      </p>
+                      <p className="font-semibold text-base text-gray-700 mt-0.5">
+                        {insights ? insights.totalPeriods : "No data"}
+                      </p>
+                    </div>
+                    <div className="p-2.5 rounded-lg bg-white/70 border border-pink-100">
+                      <p className="text-[11px] uppercase text-gray-400 font-bold">
+                        Logged Flows
+                      </p>
+                      <p className="font-semibold text-base text-gray-700 mt-0.5">
+                        {loggedFlowCount > 0 ? loggedFlowCount : "No data"}
+                      </p>
+                    </div>
+                    <div className="col-span-2 p-2.5 rounded-lg bg-white/70 border border-pink-100 flex items-center justify-between">
+                      <span className="text-[11px] uppercase text-gray-400 font-bold flex items-center gap-1.5">
+                        <ShieldCheck className="h-3.5 w-3.5 text-primary" />
+                        Passkey Lock
+                      </span>
+                      <span className="font-semibold text-sm text-primary">
+                        {passkeyCount > 0 ? `${passkeyCount} active` : "Not set"}
+                      </span>
+                    </div>
+                  </div>
                 </div>
-                <div className="p-2.5 rounded-lg bg-white/70 border border-pink-100">
-                  <p className="text-[11px] uppercase text-gray-400 font-bold">
-                    Logged Flows
-                  </p>
-                  <p className="font-semibold text-base text-gray-700 mt-0.5">
-                    {loggedFlowCount > 0 ? loggedFlowCount : "No data"}
-                  </p>
-                </div>
-                <div className="col-span-2 p-2.5 rounded-lg bg-white/70 border border-pink-100 flex items-center justify-between">
-                  <span className="text-[11px] uppercase text-gray-400 font-bold flex items-center gap-1.5">
-                    <ShieldCheck className="h-3.5 w-3.5 text-primary" />
-                    Passkey Lock
-                  </span>
-                  <span className="font-semibold text-sm text-primary">
-                    {passkeyCount > 0 ? `${passkeyCount} active` : "Not set"}
-                  </span>
+
+                <div className="pt-3 border-t border-pink-100 flex flex-col gap-4">
+                  <HoldButton
+                    doneLabel="Logging out..."
+                    icon={<LogOut className="h-4 w-4" />}
+                    doneIcon={<LogOut className="h-4 w-4" />}
+                    backgroundColor="#fef2f2"
+                    fillColor="#dc2626"
+                    textColor="#dc2626"
+                    fillTextColor="#ffffff"
+                    size="md"
+                    radius={12}
+                    fillDirection="right"
+                    holdTime={1200}
+                    releaseTime={200}
+                    pressScale={0.97}
+                    wave
+                    waveAmplitude={6}
+                    glow
+                    resetAfter={4000}
+                    onHold={handleLogout}
+                    onTap={() => toast.info("Hold for 1.2s to logout")}
+                    className="w-full"
+                    style={{
+                      "--hb-shadow": "inset 0 0 0 1px #fecaca",
+                    }}
+                  >
+                    Hold to logout
+                  </HoldButton>
+
+                  <HoldButton
+                    doneLabel="All data deleted"
+                    icon={<Trash2 className="h-4 w-4" />}
+                    doneIcon={<Trash2 className="h-4 w-4" />}
+                    backgroundColor="#18181b"
+                    fillColor="#000000"
+                    textColor="#f4f4f5"
+                    fillTextColor="#ffffff"
+                    size="md"
+                    radius={12}
+                    fillDirection="right"
+                    holdTime={4000}
+                    releaseTime={200}
+                    pressScale={0.97}
+                    wave
+                    waveAmplitude={6}
+                    glow
+                    resetAfter={2500}
+                    disabled={deletingData}
+                    onHold={handleDeleteData}
+                    onTap={() =>
+                      toast.info("Hold for 4s to delete all cycle data")
+                    }
+                    className="w-full"
+                    style={{
+                      "--hb-shadow":
+                        "inset 0 0 0 1px rgba(255, 255, 255, 0.12)",
+                    }}
+                  >
+                    {deletingData ? "Deleting data..." : "Hold to delete data"}
+                  </HoldButton>
                 </div>
               </div>
+            </TabsContent>
 
-              <div className="p-3 rounded-xl bg-pink-50/80 border border-pink-200 space-y-2">
-                <p className="text-[11px] uppercase text-pink-600 font-bold flex items-center gap-1.5">
-                  <Sparkles className="h-3 w-3" />
-                  Estimated Window
-                </p>
-                <div className="grid grid-cols-2 gap-2 text-xs">
-                  <div className="p-2 rounded-lg bg-white/80 border border-pink-100">
-                    <span className="text-gray-400 block">Ovulation</span>
-                    <span className="font-semibold text-gray-700">
-                      Day {estOvulationDay}
-                    </span>
-                  </div>
-                  <div className="p-2 rounded-lg bg-white/80 border border-pink-100">
-                    <span className="text-gray-400 block">Fertile Days</span>
-                    <span className="font-semibold text-gray-700">
-                      Day {fertileStartDay}–{fertileEndDay}
-                    </span>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div className="pt-3 border-t border-pink-100 flex flex-col gap-4">
-              <HoldButton
-                doneLabel="Logging out..."
-                icon={<LogOut className="h-4 w-4" />}
-                doneIcon={<LogOut className="h-4 w-4" />}
-                backgroundColor="#fef2f2"
-                fillColor="#dc2626"
-                textColor="#dc2626"
-                fillTextColor="#ffffff"
-                size="md"
-                radius={12}
-                fillDirection="right"
-                holdTime={1200}
-                releaseTime={200}
-                pressScale={0.97}
-                wave
-                waveAmplitude={6}
-                glow
-                resetAfter={4000}
-                onHold={handleLogout}
-                onTap={() => toast.info("Hold for 1.2s to logout")}
-                className="w-full"
-                style={{
-                  "--hb-shadow": "inset 0 0 0 1px #fecaca",
-                }}
-              >
-                Hold to logout
-              </HoldButton>
-
-              <HoldButton
-                doneLabel="All data deleted"
-                icon={<Trash2 className="h-4 w-4" />}
-                doneIcon={<Trash2 className="h-4 w-4" />}
-                backgroundColor="#18181b"
-                fillColor="#000000"
-                textColor="#f4f4f5"
-                fillTextColor="#ffffff"
-                size="md"
-                radius={12}
-                fillDirection="right"
-                holdTime={4000}
-                releaseTime={200}
-                pressScale={0.97}
-                wave
-                waveAmplitude={6}
-                glow
-                resetAfter={2500}
-                disabled={deletingData}
-                onHold={handleDeleteData}
-                onTap={() => toast.info("Hold for 4s to delete all cycle data")}
-                className="w-full"
-                style={{
-                  "--hb-shadow": "inset 0 0 0 1px rgba(255, 255, 255, 0.12)",
-                }}
-              >
-                {deletingData ? "Deleting data..." : "Hold to delete data"}
-              </HoldButton>
-            </div>
-          </div>
-
-          {/* Right Column: Customize */}
-          <div className="bg-white/80 backdrop-blur-sm border border-pink-100 rounded-2xl p-4 md:p-6 lg:col-span-7 flex flex-col justify-between gap-4">
+            {/* TAB 2: CUSTOMIZE */}
+            <TabsContent value="customize">
+              <div className="bg-white/80 backdrop-blur-sm border border-pink-100 rounded-2xl p-4 md:p-6 flex flex-col justify-between gap-4">
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-2">
                 <h3 className="font-semibold text-gray-500 flex items-center gap-2">
@@ -896,8 +890,10 @@ export default function ProfileClient({
                 </Button>
               </div>
             )}
-          </div>
-        </div>
+              </div>
+            </TabsContent>
+          </TabsContents>
+        </Tabs>
       </div>
     </div>
   );

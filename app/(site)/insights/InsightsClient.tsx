@@ -564,14 +564,12 @@ export default function InsightsClient({
 
   // Visual fertility timeline positions (0..100%)
   const fertilityVisual = useMemo(() => {
+    const DAY_MS = 1000 * 60 * 60 * 24;
     const cycle = Math.max(15, totalDays || 28);
     const ovDay = Math.max(1, cycle - 14);
     const fertileStartDay = Math.max(1, ovDay - 4);
     const fertileEndDay = Math.min(cycle, ovDay + 1);
-    const startPct = Math.max(0, Math.min(100, ((ovDay - 4) / cycle) * 100));
-    const endPct = Math.max(0, Math.min(100, ((ovDay + 1) / cycle) * 100));
-    const todayPct = Math.max(0, Math.min(100, (currentDay / cycle) * 100));
-    const periodDays = cycleStats.lastPeriod?.endDate
+    const lastPeriodDays = cycleStats.lastPeriod?.endDate
       ? Math.max(
           1,
           daysBetween(
@@ -583,20 +581,37 @@ export default function InsightsClient({
           1,
           cycleStats.avgPeriodLength ?? userDefaults.defaultPeriodLength,
         );
-    const periodWidthPct = Math.max(
-      4,
-      Math.min(100, (periodDays / cycle) * 100),
+    const nextPeriodDays = Math.max(
+      1,
+      cycleStats.avgPeriodLength ?? userDefaults.defaultPeriodLength,
     );
-    const nextPeriodWidthPct = cycleStats.nextPeriodDate
-      ? Math.max(4, Math.min(periodWidthPct, Math.max(4, 100 - endPct - 2)))
-      : 0;
 
+    let nextStartOffsetDays = cycle;
+    let todayPct = Math.max(
+      0,
+      Math.min(100, ((currentDay - 0.5) / cycle) * 100),
+    );
     let rangeLabel: string | null = null;
     let periodLabel: string | null = null;
     let nextPeriodLabel: string | null = null;
+
     if (cycleStats.lastPeriod?.startDate) {
       const base = new Date(cycleStats.lastPeriod.startDate);
       base.setHours(0, 0, 0, 0);
+
+      if (cycleStats.nextPeriodDate) {
+        const nextStart = new Date(cycleStats.nextPeriodDate);
+        nextStart.setHours(0, 0, 0, 0);
+        nextStartOffsetDays = Math.max(
+          cycle,
+          Math.round((nextStart.getTime() - base.getTime()) / DAY_MS),
+        );
+
+        const nextEnd = new Date(nextStart);
+        nextEnd.setDate(nextStart.getDate() + nextPeriodDays - 1);
+        nextPeriodLabel = `${formatDate(nextStart)} – ${formatDate(nextEnd)}`;
+      }
+
       const startDate = new Date(base);
       startDate.setDate(base.getDate() + fertileStartDay - 1);
       const endDate = new Date(base);
@@ -605,34 +620,73 @@ export default function InsightsClient({
 
       const periodEnd = cycleStats.lastPeriod.endDate
         ? new Date(cycleStats.lastPeriod.endDate)
-        : new Date(base.getTime() + (periodDays - 1) * 24 * 60 * 60 * 1000);
+        : new Date(base);
+      if (!cycleStats.lastPeriod.endDate) {
+        periodEnd.setDate(base.getDate() + lastPeriodDays - 1);
+      }
       periodEnd.setHours(0, 0, 0, 0);
       periodLabel = `${formatDate(base)} – ${formatDate(periodEnd)}`;
-    }
-    if (cycleStats.nextPeriodDate) {
-      const nextStart = new Date(cycleStats.nextPeriodDate);
-      nextStart.setHours(0, 0, 0, 0);
-      const nextEnd = new Date(
-        nextStart.getTime() +
-          (Math.max(
-            1,
-            cycleStats.avgPeriodLength ?? userDefaults.defaultPeriodLength,
-          ) -
-            1) *
-            24 *
-            60 *
-            60 *
-            1000,
+
+      const totalSpan = cycleStats.nextPeriodDate
+        ? nextStartOffsetDays + nextPeriodDays
+        : cycle;
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      const todayDaysFromStart = Math.round(
+        (today.getTime() - base.getTime()) / DAY_MS,
       );
-      nextPeriodLabel = `${formatDate(nextStart)} – ${formatDate(nextEnd)}`;
+      todayPct = Math.max(
+        0,
+        Math.min(100, ((todayDaysFromStart + 0.5) / totalSpan) * 100),
+      );
+
+      const startPct = Math.max(
+        0,
+        Math.min(100, ((fertileStartDay - 1) / totalSpan) * 100),
+      );
+      const endPct = Math.max(
+        0,
+        Math.min(100, (fertileEndDay / totalSpan) * 100),
+      );
+      const periodWidthPct = Math.max(
+        3,
+        Math.min(100, (lastPeriodDays / totalSpan) * 100),
+      );
+      const nextPeriodStartPct = (nextStartOffsetDays / totalSpan) * 100;
+      const nextPeriodWidthPct = cycleStats.nextPeriodDate
+        ? Math.max(3, 100 - nextPeriodStartPct)
+        : 0;
+
+      return {
+        startPct,
+        widthPct: Math.max(6, endPct - startPct),
+        todayPct,
+        periodWidthPct,
+        nextPeriodStartPct,
+        nextPeriodWidthPct,
+        rangeLabel,
+        periodLabel,
+        nextPeriodLabel,
+      };
     }
+
+    const startPct = Math.max(
+      0,
+      Math.min(100, ((fertileStartDay - 1) / cycle) * 100),
+    );
+    const endPct = Math.max(0, Math.min(100, (fertileEndDay / cycle) * 100));
+    const periodWidthPct = Math.max(
+      3,
+      Math.min(100, (lastPeriodDays / cycle) * 100),
+    );
 
     return {
       startPct,
-      widthPct: Math.max(8, endPct - startPct),
+      widthPct: Math.max(6, endPct - startPct),
       todayPct,
       periodWidthPct,
-      nextPeriodWidthPct,
+      nextPeriodStartPct: 100,
+      nextPeriodWidthPct: 0,
       rangeLabel,
       periodLabel,
       nextPeriodLabel,
@@ -989,12 +1043,13 @@ export default function InsightsClient({
                                         )
                                       }
                                       aria-label="Show next period date range"
-                                      className={`absolute right-0 top-0 h-full rounded-full bg-red-500 hover:bg-red-400 transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-red-500 ${
+                                      className={`absolute top-0 h-full rounded-full bg-red-500 hover:bg-red-400 transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-red-500 ${
                                         activeFertilityInfo === "next"
                                           ? "ring-2 ring-red-500/50"
                                           : ""
                                       }`}
                                       style={{
+                                        left: `${fertilityVisual.nextPeriodStartPct}%`,
                                         width: `${fertilityVisual.nextPeriodWidthPct}%`,
                                       }}
                                     />
