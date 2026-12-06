@@ -4,7 +4,7 @@ import { useEffect, type ReactNode } from "react";
 import type { Session } from "next-auth";
 import { SessionProvider, useSession } from "next-auth/react";
 import {
-  clearCachedAuthState,
+  clearAllClientCaches,
   setCachedAuthState,
 } from "@/lib/clientCache";
 
@@ -32,7 +32,7 @@ function ClientAuthCacheSync({
         name: activeSession.user.name,
       });
     } else if (status === "unauthenticated" || initialSession === null) {
-      clearCachedAuthState();
+      clearAllClientCaches();
     }
   }, [activeSession, initialSession, status]);
 
@@ -47,7 +47,7 @@ export default function Providers({
     <SessionProvider
       session={initialSession}
       refetchOnWindowFocus={false}
-      refetchInterval={10 * 60}
+      refetchInterval={15 * 60}
     >
       <ClientAuthCacheSync initialSession={initialSession} />
       {children}

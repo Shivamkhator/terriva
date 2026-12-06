@@ -31,9 +31,13 @@ import {
 } from "lucide-react";
 import { clearLockState } from "@/lib/passkeyLock";
 import {
+  fetchAllUserDataInParallel,
   getCachedCycleData,
+  getCachedPasskeyInfo,
+  redirectToLoginOnExpiredSession,
   setCachedCycleData,
   setCachedPasskeyInfo,
+  shouldRevalidateCache,
 } from "@/lib/clientCache";
 import { Button } from "@/components/ui/button";
 import {
@@ -150,15 +154,27 @@ export default function ProfileClient({
     initialInsights ?? null,
   );
   const [loggedFlowCount, setLoggedFlowCount] = useState<number>(flowCount);
+  const [activePasskeyCount, setActivePasskeyCount] =
+    useState<number>(passkeyCount);
   const autosaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    setInsights(initialInsights ?? null);
+    if (initialInsights !== undefined) {
+      setInsights(initialInsights);
+    }
   }, [initialInsights]);
 
   useEffect(() => {
-    setLoggedFlowCount(flowCount);
+    if (flowCount > 0) {
+      setLoggedFlowCount(flowCount);
+    }
   }, [flowCount]);
+
+  useEffect(() => {
+    if (passkeyCount > 0) {
+      setActivePasskeyCount(passkeyCount);
+    }
+  }, [passkeyCount]);
 
   const avatarSeed =
     user?.email?.trim().toLowerCase() || user?.id || "terriva-user";
@@ -166,10 +182,12 @@ export default function ProfileClient({
 
   useEffect(() => {
     if (!user?.id) return;
-    setCachedPasskeyInfo(user.id, {
-      hasPasskeys: passkeyCount > 0,
-      count: passkeyCount,
-    });
+    if (passkeyCount > 0) {
+      setCachedPasskeyInfo(user.id, {
+        hasPasskeys: true,
+        count: passkeyCount,
+      });
+    }
     if (initialPreferences || initialInsights !== undefined) {
       setCachedCycleData(user.id, {
         ...(initialPreferences ? { preferences: initialPreferences } : {}),
@@ -184,47 +202,99 @@ export default function ProfileClient({
       return;
     }
 
-    const cachedPrefs = user?.id
-      ? getCachedCycleData(user.id)?.preferences
-      : undefined;
-    if (cachedPrefs) {
-      setEmailEnabled(Boolean(cachedPrefs.emailNotifications));
-      setCycleLength(cachedPrefs.defaultCycleLength);
-      setSavedCycleLength(cachedPrefs.defaultCycleLength);
-      setPeriodLength(cachedPrefs.defaultPeriodLength);
-      setSavedPeriodLength(cachedPrefs.defaultPeriodLength);
+    const userId = user?.id;
+    const cachedData = getCachedCycleData(userId);
+    const cachedPasskey = getCachedPasskeyInfo(userId);
+
+    const hasCachedPrefs = Boolean(cachedData?.preferences);
+    const hasCachedInsights = cachedData?.insights !== undefined;
+    const hasCachedFlows = Boolean(cachedData?.flows);
+    const hasCachedPasskey = Boolean(cachedPasskey);
+
+    if (cachedData?.preferences) {
+      const prefs = cachedData.preferences;
+      setEmailEnabled(Boolean(prefs.emailNotifications));
+      setCycleLength(prefs.defaultCycleLength);
+      setSavedCycleLength(prefs.defaultCycleLength);
+      setPeriodLength(prefs.defaultPeriodLength);
+      setSavedPeriodLength(prefs.defaultPeriodLength);
+      setLoadingProfile(false);
+    }
+
+    if (hasCachedInsights) {
+      setInsights(cachedData?.insights ?? null);
+    }
+
+    if (cachedData?.flows) {
+      setLoggedFlowCount(cachedData.flows.length);
+    }
+
+    if (cachedPasskey) {
+      setActivePasskeyCount(cachedPasskey.count);
+    }
+
+    const allCached =
+      hasCachedPrefs &&
+      hasCachedInsights &&
+      hasCachedFlows &&
+      hasCachedPasskey;
+
+    if (allCached && !shouldRevalidateCache(cachedData)) {
+      return;
+    }
+
+    if (!userId) {
       setLoadingProfile(false);
       return;
     }
 
-    fetch("/api/user/me")
-      .then(async (res) => {
-        if (!res.ok) return null;
-        const text = await res.text();
-        return text ? JSON.parse(text) : null;
-      })
-      .then((data) => {
-        if (!data) return;
-        setEmailEnabled(Boolean(data.emailNotifications));
-        if (typeof data.defaultCycleLength === "number") {
-          setCycleLength(data.defaultCycleLength);
-          setSavedCycleLength(data.defaultCycleLength);
+    let active = true;
+    const loadOrRevalidate = async () => {
+      try {
+        const fetched = await fetchAllUserDataInParallel(userId, {
+          includePeriods: false,
+          includeFlows: true,
+          includeInsights: true,
+          includePreferences: true,
+          includePasskeyCheck: true,
+        });
+        if (!active) return;
+
+        if (fetched.unauthorized) {
+          redirectToLoginOnExpiredSession(router);
+          return;
         }
-        if (typeof data.defaultPeriodLength === "number") {
-          setPeriodLength(data.defaultPeriodLength);
-          setSavedPeriodLength(data.defaultPeriodLength);
+
+        if (fetched.preferences) {
+          setEmailEnabled(Boolean(fetched.preferences.emailNotifications));
+          setCycleLength(fetched.preferences.defaultCycleLength);
+          setSavedCycleLength(fetched.preferences.defaultCycleLength);
+          setPeriodLength(fetched.preferences.defaultPeriodLength);
+          setSavedPeriodLength(fetched.preferences.defaultPeriodLength);
         }
-        if (user?.id) {
-          setCachedCycleData(user.id, { preferences: data });
+        if (fetched.insights !== undefined) {
+          setInsights(fetched.insights);
         }
-      })
-      .catch(() => {
-        toast.error("Failed to load profile preferences");
-      })
-      .finally(() => {
-        setLoadingProfile(false);
-      });
-  }, [initialPreferences, user]);
+        if (fetched.flows) {
+          setLoggedFlowCount(fetched.flows.length);
+        }
+        if (fetched.passkeyInfo) {
+          setActivePasskeyCount(fetched.passkeyInfo.count);
+        }
+      } catch {
+        if (!hasCachedPrefs) {
+          toast.error("Failed to load profile preferences");
+        }
+      } finally {
+        if (active) setLoadingProfile(false);
+      }
+    };
+
+    void loadOrRevalidate();
+    return () => {
+      active = false;
+    };
+  }, [initialPreferences, router, user]);
 
   const hasCycleChanges =
     cycleLength !== savedCycleLength || periodLength !== savedPeriodLength;
@@ -254,6 +324,11 @@ export default function ProfileClient({
             defaultPeriodLength: nextPeriod,
           }),
         });
+
+        if (res.status === 401) {
+          redirectToLoginOnExpiredSession(router);
+          return;
+        }
 
         if (!res.ok) {
           const err = await res.json().catch(() => null);
@@ -328,6 +403,10 @@ export default function ProfileClient({
     setDeletingData(true);
     try {
       const res = await fetch("/api/user/data", { method: "DELETE" });
+      if (res.status === 401) {
+        redirectToLoginOnExpiredSession(router);
+        return;
+      }
       if (!res.ok) {
         const err = await res.json().catch(() => null);
         toast.error(err?.error || "Failed to delete cycle data");
@@ -455,7 +534,7 @@ export default function ProfileClient({
                         Passkey Lock
                       </span>
                       <span className="font-semibold text-sm text-primary">
-                        {passkeyCount > 0 ? `${passkeyCount} active` : "Not set"}
+                        {activePasskeyCount > 0 ? `${activePasskeyCount} active` : "Not set"}
                       </span>
                     </div>
                   </div>
@@ -667,7 +746,12 @@ export default function ProfileClient({
                             },
                           );
 
-                          if (!res.ok) {
+                          if (res.status === 401) {
+          redirectToLoginOnExpiredSession(router);
+          return;
+        }
+
+        if (!res.ok) {
                             // rollback on failure
                             setEmailEnabled(!next);
                           } else {

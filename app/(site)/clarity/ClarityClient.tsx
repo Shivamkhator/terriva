@@ -10,6 +10,7 @@ import { motion } from "framer-motion";
 import { useRouter } from "next/navigation";
 import { Session } from "next-auth";
 import type { SerializedCycleInsight } from "@/lib/userData";
+import { redirectToLoginOnExpiredSession } from "@/lib/clientCache";
 
 type ClarityClientProps = {
   user: Session["user"];
@@ -54,7 +55,11 @@ export default function ClarityPage({
     let isMounted = true;
     const loadInsights = async () => {
       try {
-        const res = await fetch("/api/insights");
+        const res = await fetch("/api/insights", { cache: "no-store" });
+        if (res.status === 401) {
+          redirectToLoginOnExpiredSession(router);
+          return;
+        }
         if (!res.ok) {
           if (isMounted) setInsights(null);
         } else {
@@ -74,7 +79,7 @@ export default function ClarityPage({
     return () => {
       isMounted = false;
     };
-  }, [initialInsights]);
+  }, [initialInsights, router]);
 
   const handleAsk = async () => {
     if (!question.trim()) return;
@@ -92,6 +97,11 @@ export default function ClarityPage({
           conversationHistory,
         }),
       });
+
+      if (res.status === 401) {
+        redirectToLoginOnExpiredSession(router);
+        return;
+      }
 
       const data = await res.json();
       if (data.limitReached) {

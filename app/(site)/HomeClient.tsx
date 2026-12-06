@@ -18,7 +18,9 @@ import type { SerializedCycleInsight, SerializedPeriod } from "@/lib/userData";
 import {
   fetchAllUserDataInParallel,
   getCachedCycleData,
+  redirectToLoginOnExpiredSession,
   setCachedCycleData,
+  shouldRevalidateCache,
 } from "@/lib/clientCache";
 
 const features = [
@@ -139,11 +141,15 @@ export default function HomeClient({
     if (cached?.insights !== undefined && cached?.periods !== undefined) {
       setInsights(cached.insights);
       setPeriods(cached.periods);
-      return;
+      if (!shouldRevalidateCache(cached)) {
+        return;
+      }
     }
 
     const loadData = async () => {
-      setLoadingInsights(true);
+      if (!cached?.insights && !cached?.periods) {
+        setLoadingInsights(true);
+      }
 
       try {
         if (userId) {
@@ -154,6 +160,10 @@ export default function HomeClient({
             includePreferences: true,
             includePasskeyCheck: true,
           });
+          if (fetched.unauthorized) {
+            redirectToLoginOnExpiredSession(router);
+            return;
+          }
           if (fetched.insights !== undefined) setInsights(fetched.insights);
           if (fetched.periods !== undefined) setPeriods(fetched.periods);
           return;

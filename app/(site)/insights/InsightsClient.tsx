@@ -41,7 +41,9 @@ import type {
 import {
   fetchAllUserDataInParallel,
   getCachedCycleData,
+  redirectToLoginOnExpiredSession,
   setCachedCycleData,
+  shouldRevalidateCache,
 } from "@/lib/clientCache";
 
 const LineChart = dynamic(() => import("@/components/LineChart"), {
@@ -336,6 +338,11 @@ export default function InsightsClient({
     const hasCachedFlows = !needFlows || cached?.flows !== undefined;
     const hasCachedDefaults = !needDefaults || cached?.preferences !== undefined;
     const hasCachedInsights = !needInsights || cached?.insights !== undefined;
+    const hasAllCached =
+      hasCachedPeriods &&
+      hasCachedFlows &&
+      hasCachedDefaults &&
+      hasCachedInsights;
 
     if (needPeriods && cached?.periods) {
       setPeriods(
@@ -370,59 +377,60 @@ export default function InsightsClient({
       setLoadingInsights(false);
     }
 
-    if (
-      hasCachedPeriods &&
-      hasCachedFlows &&
-      hasCachedDefaults &&
-      hasCachedInsights
-    ) {
+    if (hasAllCached && !shouldRevalidateCache(cached)) {
       return;
     }
 
     let isMounted = true;
-    const loadMissingInParallel = async () => {
+    const loadOrRevalidateInParallel = async () => {
       try {
-        if (userId) {
-          const fetched = await fetchAllUserDataInParallel(userId, {
-            includePeriods: !hasCachedPeriods,
-            includeFlows: !hasCachedFlows,
-            includeInsights: !hasCachedInsights,
-            includePreferences: !hasCachedDefaults,
+        if (!userId) return;
+        const fetched = await fetchAllUserDataInParallel(userId, {
+          includePeriods: needPeriods,
+          includeFlows: needFlows,
+          includeInsights: needInsights,
+          includePreferences: needDefaults,
+        });
+        if (!isMounted) return;
+
+        if (fetched.unauthorized) {
+          redirectToLoginOnExpiredSession(router);
+          return;
+        }
+
+        if (fetched.periods) {
+          setPeriods(
+            fetched.periods.map((p) => ({
+              ...p,
+              startDate: new Date(p.startDate),
+              endDate: p.endDate ? new Date(p.endDate) : undefined,
+            })),
+          );
+        }
+
+        if (fetched.flows) {
+          setDailyFlows(
+            fetched.flows.map((f) => ({
+              date: new Date(f.date).toISOString().split("T")[0],
+              intensity: f.intensity,
+            })),
+          );
+        }
+
+        if (fetched.preferences) {
+          setUserDefaults({
+            defaultCycleLength: fetched.preferences.defaultCycleLength ?? 28,
+            defaultPeriodLength: fetched.preferences.defaultPeriodLength ?? 5,
           });
-          if (!isMounted) return;
+        }
 
-          if (fetched.periods) {
-            setPeriods(
-              fetched.periods.map((p) => ({
-                ...p,
-                startDate: new Date(p.startDate),
-                endDate: p.endDate ? new Date(p.endDate) : undefined,
-              })),
-            );
-          }
-
-          if (fetched.flows) {
-            setDailyFlows(
-              fetched.flows.map((f) => ({
-                date: new Date(f.date).toISOString().split("T")[0],
-                intensity: f.intensity,
-              })),
-            );
-          }
-
-          if (fetched.preferences) {
-            setUserDefaults({
-              defaultCycleLength: fetched.preferences.defaultCycleLength ?? 28,
-              defaultPeriodLength: fetched.preferences.defaultPeriodLength ?? 5,
-            });
-          }
-
-          if (fetched.insights !== undefined) {
-            setInsights(fetched.insights);
-          }
+        if (fetched.insights !== undefined) {
+          setInsights(fetched.insights);
         }
       } catch {
-        if (isMounted && needInsights) setInsights(null);
+        if (isMounted && needInsights && !hasCachedInsights) {
+          setInsights(null);
+        }
       } finally {
         if (isMounted) {
           setLoadingPeriods(false);
@@ -432,11 +440,11 @@ export default function InsightsClient({
       }
     };
 
-    void loadMissingInParallel();
+    void loadOrRevalidateInParallel();
     return () => {
       isMounted = false;
     };
-  }, [initialDefaults, initialFlows, initialInsights, initialPeriods, userId]);
+  }, [initialDefaults, initialFlows, initialInsights, initialPeriods, router, userId]);
 
   const sortedPeriods = useMemo(() => {
     return [...periods].sort(
@@ -782,6 +790,11 @@ export default function InsightsClient({
           conversationHistory,
         }),
       });
+
+      if (res.status === 401) {
+        redirectToLoginOnExpiredSession(router);
+        return;
+      }
 
       const data = await res.json();
       if (data.limitReached) {

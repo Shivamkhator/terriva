@@ -54,7 +54,9 @@ export function setLockState(state: LockState) {
   }
 }
 
-export function clearLockState(options: { clearCaches?: boolean } = {}) {
+export function clearLockState(
+  options: { clearCaches?: boolean; skipFetch?: boolean } = {},
+) {
   if (typeof window === "undefined") return;
 
   try {
@@ -62,9 +64,11 @@ export function clearLockState(options: { clearCaches?: boolean } = {}) {
     if (options.clearCaches) {
       clearAllClientCaches();
     }
-    fetch("/api/passkey/lock", { method: "POST", keepalive: true }).catch(
-      () => {},
-    );
+    if (!options.skipFetch) {
+      fetch("/api/passkey/lock", { method: "POST", keepalive: true }).catch(
+        () => {},
+      );
+    }
   } catch {
     // Ignore storage availability errors
   }

@@ -41,7 +41,9 @@ import type {
 import {
   fetchAllUserDataInParallel,
   getCachedCycleData,
+  redirectToLoginOnExpiredSession,
   setCachedCycleData,
+  shouldRevalidateCache,
 } from "@/lib/clientCache";
 import {
   AlertDialog,
@@ -310,6 +312,7 @@ export default function DashboardClient({
     const hasCachedPeriods = !needPeriods || cached?.periods !== undefined;
     const hasCachedFlows = !needFlows || cached?.flows !== undefined;
     const hasCachedInsights = !needInsights || cached?.insights !== undefined;
+    const hasAllCached = hasCachedPeriods && hasCachedFlows && hasCachedInsights;
 
     if (needPeriods && cached?.periods) {
       setPeriods(
@@ -337,47 +340,57 @@ export default function DashboardClient({
       setLoadingInsights(false);
     }
 
-    if (hasCachedPeriods && hasCachedFlows && hasCachedInsights) {
+    // Skip background fetch only if all data is cached and fresher than 1 minute
+    if (hasAllCached && !shouldRevalidateCache(cached)) {
       return;
     }
 
     let isMounted = true;
-    setLoadingPeriods(!hasCachedPeriods);
+    if (!hasCachedPeriods) {
+      setLoadingPeriods(true);
+    }
 
-    const loadMissingInParallel = async () => {
+    const loadOrRevalidateInParallel = async () => {
       try {
-        if (userId) {
-          const fetched = await fetchAllUserDataInParallel(userId, {
-            includePeriods: !hasCachedPeriods,
-            includeFlows: !hasCachedFlows,
-            includeInsights: !hasCachedInsights,
-            includePreferences: true,
-          });
-          if (!isMounted) return;
-          if (fetched.periods) {
-            setPeriods(
-              fetched.periods.map((p) => ({
-                ...p,
-                startDate: new Date(p.startDate),
-                endDate: p.endDate ? new Date(p.endDate) : undefined,
-                dailyFlows: [],
-              })),
-            );
-          }
-          if (fetched.flows) {
-            setDailyFlows(
-              fetched.flows.map((f) => ({
-                date: new Date(f.date).toISOString().split("T")[0],
-                intensity: f.intensity,
-              })),
-            );
-          }
-          if (fetched.insights !== undefined) {
-            setInsights(fetched.insights);
-          }
+        if (!userId) return;
+        const fetched = await fetchAllUserDataInParallel(userId, {
+          includePeriods: needPeriods,
+          includeFlows: needFlows,
+          includeInsights: needInsights,
+          includePreferences: true,
+        });
+        if (!isMounted) return;
+
+        if (fetched.unauthorized) {
+          redirectToLoginOnExpiredSession(router);
+          return;
+        }
+
+        if (fetched.periods) {
+          setPeriods(
+            fetched.periods.map((p) => ({
+              ...p,
+              startDate: new Date(p.startDate),
+              endDate: p.endDate ? new Date(p.endDate) : undefined,
+              dailyFlows: [],
+            })),
+          );
+        }
+        if (fetched.flows) {
+          setDailyFlows(
+            fetched.flows.map((f) => ({
+              date: new Date(f.date).toISOString().split("T")[0],
+              intensity: f.intensity,
+            })),
+          );
+        }
+        if (fetched.insights !== undefined) {
+          setInsights(fetched.insights);
         }
       } catch {
-        toast.error("Failed to load cycle data");
+        if (!hasAllCached) {
+          toast.error("Failed to load cycle data");
+        }
       } finally {
         if (isMounted) {
           setLoadingPeriods(false);
@@ -386,11 +399,11 @@ export default function DashboardClient({
       }
     };
 
-    void loadMissingInParallel();
+    void loadOrRevalidateInParallel();
     return () => {
       isMounted = false;
     };
-  }, [initialFlows, initialInsights, initialPeriods, userId]);
+  }, [initialFlows, initialInsights, initialPeriods, router, userId]);
 
   // Sort periods by actual start date (most recent first) for display
   const sortedPeriods = React.useMemo(() => {
@@ -409,7 +422,11 @@ export default function DashboardClient({
     let isMounted = true;
     const refreshInsights = async () => {
       try {
-        const res = await fetch("/api/insights");
+        const res = await fetch("/api/insights", { cache: "no-store" });
+        if (res.status === 401) {
+          redirectToLoginOnExpiredSession(router);
+          return;
+        }
         if (!res.ok) {
           if (isMounted) setInsights(null);
         } else {
@@ -430,7 +447,7 @@ export default function DashboardClient({
     return () => {
       isMounted = false;
     };
-  }, [periods.length, flowDate, userId]);
+  }, [periods.length, flowDate, router, userId]);
 
   const startDate = dateRange?.from ? formatDate(dateRange.from) : "Start date";
   const endDate = dateRange?.to ? formatDate(dateRange.to) : "End date";
@@ -483,6 +500,10 @@ export default function DashboardClient({
           body: JSON.stringify({ date: dateStr, intensity: intensityValue }),
         });
 
+        if (response.status === 401) {
+          redirectToLoginOnExpiredSession(router);
+          return;
+        }
         if (response.ok) {
           setDailyFlows((prev) => {
             const existingIndex = prev.findIndex((f) => f.date === dateStr);
@@ -550,6 +571,10 @@ export default function DashboardClient({
           }),
         });
 
+        if (response.status === 401) {
+          redirectToLoginOnExpiredSession(router);
+          return;
+        }
         if (response.ok) {
           const newPeriod = await response.json();
           setPeriods((prev) => {
@@ -616,6 +641,10 @@ export default function DashboardClient({
         method: "DELETE",
       });
 
+      if (response.status === 401) {
+        redirectToLoginOnExpiredSession(router);
+        return;
+      }
       if (response.ok) {
         const newPeriods = periods.filter((p) => p.id !== id);
         setPeriods(newPeriods);
@@ -651,6 +680,10 @@ export default function DashboardClient({
         body: JSON.stringify({ date: dateStr }),
       });
 
+      if (response.status === 401) {
+        redirectToLoginOnExpiredSession(router);
+        return;
+      }
       if (response.ok) {
         setDailyFlows((prev) => {
           const next = prev.filter((f) => f.date !== dateStr);

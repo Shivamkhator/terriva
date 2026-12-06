@@ -5,11 +5,13 @@ import type {
   UserPreferences,
 } from "@/lib/userData";
 
-export const CLIENT_CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutes
+export const CLIENT_CACHE_TTL_MS = 15 * 60 * 1000; // 15 minutes
+export const BACKGROUND_REVALIDATE_AFTER_MS = 60 * 1000; // 1 minute SWR window
 
 const AUTH_CACHE_KEY = "terriva_auth_cache";
 const PASSKEY_INFO_KEY = "terriva_passkey_info";
 const DATA_CACHE_PREFIX = "terriva_cycle_data_";
+const LOCK_STORAGE_KEY = "passkey_lock_state";
 
 export interface CachedAuthState {
   userId: string;
@@ -75,7 +77,7 @@ function removeKey(key: string): void {
   }
 }
 
-// ───────── AUTH / LOGIN CACHE (10 min TTL) ─────────
+// ───────── AUTH / LOGIN CACHE (15 min TTL) ─────────
 
 export function getCachedAuthState(): CachedAuthState | null {
   return readJson<CachedAuthState>(AUTH_CACHE_KEY);
@@ -101,7 +103,7 @@ export function clearCachedAuthState(): void {
   removeKey(AUTH_CACHE_KEY);
 }
 
-// ───────── PASSKEY INFO CACHE (10 min TTL) ─────────
+// ───────── PASSKEY INFO CACHE (15 min TTL) ─────────
 
 export function getCachedPasskeyInfo(
   userId?: string,
@@ -134,13 +136,21 @@ export function clearCachedPasskeyInfo(): void {
   removeKey(PASSKEY_INFO_KEY);
 }
 
-// ───────── USER CYCLE DATA CACHE (10 min TTL) ─────────
+// ───────── USER CYCLE DATA CACHE (15 min TTL) ─────────
 
 export function getCachedCycleData(userId?: string): CachedCycleData | null {
   if (!userId) return null;
   const cached = readJson<CachedCycleData>(`${DATA_CACHE_PREFIX}${userId}`);
   if (!cached || cached.userId !== userId) return null;
   return cached;
+}
+
+export function shouldRevalidateCache(
+  cached: { cachedAt: number } | null | undefined,
+  maxAgeMs = BACKGROUND_REVALIDATE_AFTER_MS,
+): boolean {
+  if (!cached) return true;
+  return Date.now() - cached.cachedAt > maxAgeMs;
 }
 
 export function setCachedCycleData(
@@ -181,10 +191,37 @@ export function clearAllClientCaches(): void {
   clearCachedAuthState();
   clearCachedPasskeyInfo();
   clearCachedCycleData();
+  removeKey(LOCK_STORAGE_KEY);
 }
 
+export function redirectToLoginOnExpiredSession(router?: {
+  replace: (url: string) => void;
+}): void {
+  clearAllClientCaches();
+  if (typeof window !== "undefined") {
+    sessionStorage.removeItem("terriva_home_redirect_done");
+  }
+  if (router) {
+    router.replace("/login");
+  } else if (typeof window !== "undefined") {
+    window.location.replace("/login");
+  }
+}
+
+export interface ParallelUserDataResult {
+  unauthorized?: boolean;
+  periods?: SerializedPeriod[];
+  flows?: SerializedFlow[];
+  insights?: SerializedCycleInsight;
+  preferences?: UserPreferences;
+  passkeyInfo?: { hasPasskeys: boolean; count: number };
+}
+
+const inflightFetches = new Map<string, Promise<ParallelUserDataResult>>();
+
 /**
- * Fetches missing user data in parallel and populates the 10-minute browser cache.
+ * Fetches requested user data in parallel, deduplicates concurrent calls,
+ * clears caches on 401 (expired session), and persists results for 15 minutes.
  */
 export async function fetchAllUserDataInParallel(
   userId: string,
@@ -195,13 +232,7 @@ export async function fetchAllUserDataInParallel(
     includePreferences?: boolean;
     includePasskeyCheck?: boolean;
   } = {},
-): Promise<{
-  periods?: SerializedPeriod[];
-  flows?: SerializedFlow[];
-  insights?: SerializedCycleInsight;
-  preferences?: UserPreferences;
-  passkeyInfo?: { hasPasskeys: boolean; count: number };
-}> {
+): Promise<ParallelUserDataResult> {
   const {
     includePeriods = true,
     includeFlows = true,
@@ -210,67 +241,97 @@ export async function fetchAllUserDataInParallel(
     includePasskeyCheck = false,
   } = options;
 
-  const [periodsRes, flowsRes, insightsRes, prefsRes, passkeyRes] =
-    await Promise.all([
-      includePeriods
-        ? fetch("/api/periods").catch(() => null)
-        : Promise.resolve(null),
-      includeFlows
-        ? fetch("/api/flows").catch(() => null)
-        : Promise.resolve(null),
-      includeInsights
-        ? fetch("/api/insights").catch(() => null)
-        : Promise.resolve(null),
-      includePreferences
-        ? fetch("/api/user/me").catch(() => null)
-        : Promise.resolve(null),
-      includePasskeyCheck
-        ? fetch("/api/passkey/check").catch(() => null)
-        : Promise.resolve(null),
-    ]);
-
-  const result: {
-    periods?: SerializedPeriod[];
-    flows?: SerializedFlow[];
-    insights?: SerializedCycleInsight;
-    preferences?: UserPreferences;
-    passkeyInfo?: { hasPasskeys: boolean; count: number };
-  } = {};
-
-  const [periods, flows, insights, preferences, passkeyInfo] = await Promise.all([
-    periodsRes?.ok ? (periodsRes.json().catch(() => undefined) as Promise<SerializedPeriod[] | undefined>) : Promise.resolve(undefined),
-    flowsRes?.ok ? (flowsRes.json().catch(() => undefined) as Promise<SerializedFlow[] | undefined>) : Promise.resolve(undefined),
-    insightsRes?.ok ? (insightsRes.json().catch(() => undefined) as Promise<SerializedCycleInsight | undefined>) : Promise.resolve(undefined),
-    prefsRes?.ok ? (prefsRes.json().catch(() => undefined) as Promise<UserPreferences | undefined>) : Promise.resolve(undefined),
-    passkeyRes?.ok
-      ? (passkeyRes.json().catch(() => undefined) as Promise<
-          { hasPasskeys: boolean; count: number } | undefined
-        >)
-      : Promise.resolve(undefined),
-  ]);
-
-  if (periods !== undefined) result.periods = periods;
-  if (flows !== undefined) result.flows = flows;
-  if (insights !== undefined) result.insights = insights;
-  if (preferences !== undefined) result.preferences = preferences;
-  if (passkeyInfo !== undefined) {
-    result.passkeyInfo = passkeyInfo;
-    setCachedPasskeyInfo(userId, passkeyInfo);
+  const dedupeKey = `${userId}:${Number(includePeriods)}${Number(includeFlows)}${Number(includeInsights)}${Number(includePreferences)}${Number(includePasskeyCheck)}`;
+  const existing = inflightFetches.get(dedupeKey);
+  if (existing) {
+    return existing;
   }
 
-  if (
-    periods !== undefined ||
-    flows !== undefined ||
-    insights !== undefined ||
-    preferences !== undefined
-  ) {
-    setCachedCycleData(userId, {
-      ...(periods !== undefined ? { periods } : {}),
-      ...(flows !== undefined ? { flows } : {}),
-      ...(insights !== undefined ? { insights } : {}),
-      ...(preferences !== undefined ? { preferences } : {}),
-    });
-  }
+  const task = (async (): Promise<ParallelUserDataResult> => {
+    const [periodsRes, flowsRes, insightsRes, prefsRes, passkeyRes] =
+      await Promise.all([
+        includePeriods
+          ? fetch("/api/periods", { cache: "no-store" }).catch(() => null)
+          : Promise.resolve(null),
+        includeFlows
+          ? fetch("/api/flows", { cache: "no-store" }).catch(() => null)
+          : Promise.resolve(null),
+        includeInsights
+          ? fetch("/api/insights", { cache: "no-store" }).catch(() => null)
+          : Promise.resolve(null),
+        includePreferences
+          ? fetch("/api/user/me", { cache: "no-store" }).catch(() => null)
+          : Promise.resolve(null),
+        includePasskeyCheck
+          ? fetch("/api/passkey/check", { cache: "no-store" }).catch(() => null)
+          : Promise.resolve(null),
+      ]);
 
-  return result;
+    const responses = [periodsRes, flowsRes, insightsRes, prefsRes, passkeyRes];
+    if (responses.some((res) => res?.status === 401)) {
+      clearAllClientCaches();
+      return { unauthorized: true };
+    }
+
+    const result: ParallelUserDataResult = {};
+
+    const [periods, flows, insights, preferences, passkeyInfo] =
+      await Promise.all([
+        periodsRes?.ok
+          ? (periodsRes.json().catch(() => undefined) as Promise<
+              SerializedPeriod[] | undefined
+            >)
+          : Promise.resolve(undefined),
+        flowsRes?.ok
+          ? (flowsRes.json().catch(() => undefined) as Promise<
+              SerializedFlow[] | undefined
+            >)
+          : Promise.resolve(undefined),
+        insightsRes?.ok
+          ? (insightsRes.json().catch(() => undefined) as Promise<
+              SerializedCycleInsight | undefined
+            >)
+          : Promise.resolve(undefined),
+        prefsRes?.ok
+          ? (prefsRes.json().catch(() => undefined) as Promise<
+              UserPreferences | undefined
+            >)
+          : Promise.resolve(undefined),
+        passkeyRes?.ok
+          ? (passkeyRes.json().catch(() => undefined) as Promise<
+              { hasPasskeys: boolean; count: number } | undefined
+            >)
+          : Promise.resolve(undefined),
+      ]);
+
+    if (periods !== undefined) result.periods = periods;
+    if (flows !== undefined) result.flows = flows;
+    if (insights !== undefined) result.insights = insights;
+    if (preferences !== undefined) result.preferences = preferences;
+    if (passkeyInfo !== undefined) {
+      result.passkeyInfo = passkeyInfo;
+      setCachedPasskeyInfo(userId, passkeyInfo);
+    }
+
+    if (
+      periods !== undefined ||
+      flows !== undefined ||
+      insights !== undefined ||
+      preferences !== undefined
+    ) {
+      setCachedCycleData(userId, {
+        ...(periods !== undefined ? { periods } : {}),
+        ...(flows !== undefined ? { flows } : {}),
+        ...(insights !== undefined ? { insights } : {}),
+        ...(preferences !== undefined ? { preferences } : {}),
+      });
+    }
+
+    return result;
+  })().finally(() => {
+    inflightFetches.delete(dedupeKey);
+  });
+
+  inflightFetches.set(dedupeKey, task);
+  return task;
 }

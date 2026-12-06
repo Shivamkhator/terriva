@@ -12,6 +12,7 @@ import {
   fetchAllUserDataInParallel,
   getCachedAuthState,
   getCachedPasskeyInfo,
+  redirectToLoginOnExpiredSession,
   setCachedPasskeyInfo,
 } from "@/lib/clientCache";
 
@@ -80,6 +81,10 @@ export function UnlockScreen({
           const res = await fetch("/api/passkey/auth/options", {
             method: "POST",
           });
+          if (res.status === 401) {
+            redirectToLoginOnExpiredSession(router);
+            return;
+          }
           const data = await res.json().catch(() => null);
           if (!res.ok || !data?.challenge) {
             setStatusError(
@@ -101,6 +106,11 @@ export function UnlockScreen({
           body: JSON.stringify(assertion),
         });
 
+        if (verifyRes.status === 401) {
+          redirectToLoginOnExpiredSession(router);
+          return;
+        }
+
         if (verifyRes.ok) {
           completeUnlock(effectiveUserId);
         } else {
@@ -116,7 +126,7 @@ export function UnlockScreen({
         setIsVerifying(false);
       }
     },
-    [completeUnlock, effectiveUserId],
+    [completeUnlock, effectiveUserId, router],
   );
 
   useEffect(() => {
@@ -246,7 +256,7 @@ export function UnlockScreen({
       const options = await res.json().catch(() => null);
 
       if (res.status === 401) {
-        router.replace("/login");
+        redirectToLoginOnExpiredSession(router);
         return;
       }
 
@@ -267,6 +277,11 @@ export function UnlockScreen({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(attestation),
       });
+
+      if (verifyRes.status === 401) {
+        redirectToLoginOnExpiredSession(router);
+        return;
+      }
 
       if (verifyRes.ok) {
         if (effectiveUserId) {
