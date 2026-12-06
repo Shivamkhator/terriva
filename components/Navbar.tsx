@@ -166,17 +166,24 @@ export default function Navbar() {
           path: "/profile",
           label: "Profile",
           icon: (
-            <Blobatar
-              name={avatarSeed}
-              size={22}
-              traits={{
-    shape: [0.11, 0.35, 0.54, 0.933, 0.99],
-    "eye.rx": 0.999,
-    "eye.ratio": 0.999,
-  }}
-              background={false}
-              animate="always"
-            />
+            <span
+              className="inline-flex items-center justify-center overflow-visible"
+              style={{ width: 22, height: 22 }}
+            >
+              <Blobatar
+                name={avatarSeed}
+                size={36}
+                style={{ width: 36, height: 36 }}
+                traits={{
+                  shape: [0.11, 0.35, 0.54, 0.933, 0.99],
+                  "eye.rx": 0.999,
+                  "eye.ratio": 0.999,
+                }}
+                background={false}
+                animate="always"
+                className="shrink-0"
+              />
+            </span>
           ),
         },
       ]
