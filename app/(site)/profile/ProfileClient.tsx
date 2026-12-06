@@ -48,6 +48,7 @@ type ProfileClientProps = {
   };
   initialInsights?: SerializedCycleInsight;
   passkeyCount?: number;
+  flowCount?: number;
 };
 
 const CYCLE_PRESETS = [26, 28, 30, 32, 35];
@@ -107,6 +108,7 @@ export default function ProfileClient({
   initialPreferences,
   initialInsights,
   passkeyCount = 0,
+  flowCount = 0,
 }: ProfileClientProps) {
   const router = useRouter();
 
@@ -144,15 +146,20 @@ export default function ProfileClient({
   const [insights, setInsights] = useState<SerializedCycleInsight>(
     initialInsights ?? null,
   );
+  const [loggedFlowCount, setLoggedFlowCount] = useState<number>(flowCount);
   const autosaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     setInsights(initialInsights ?? null);
   }, [initialInsights]);
 
+  useEffect(() => {
+    setLoggedFlowCount(flowCount);
+  }, [flowCount]);
+
   const avatarSeed =
     user?.email?.trim().toLowerCase() || user?.id || "terriva-user";
-  const username = user?.name?.trim() || user?.email?.split("@")[0] || "";
+  const emailHandle = user?.email?.split("@")[0] || "";
 
   useEffect(() => {
     if (initialPreferences || !user?.email) {
@@ -301,6 +308,7 @@ export default function ProfileClient({
       }
 
       setInsights(null);
+      setLoggedFlowCount(0);
       toast.success("All cycle data deleted");
       router.refresh();
     } catch (error) {
@@ -345,7 +353,7 @@ export default function ProfileClient({
                 <div className="mb-1 text-2xl md:text-3xl font-semibold">
                   Profile
                 </div>
-                <p className="opacity-70 text-sm">{username}</p>
+                <p className="opacity-70 text-sm">{emailHandle}</p>
               </div>
             </div>
 
@@ -366,7 +374,7 @@ export default function ProfileClient({
               <div className="p-3 bg-linear-to-r from-pink-50 to-purple-50 rounded-xl border-2 border-pink-100 grid grid-cols-2 gap-2">
                 <div className="p-2.5 rounded-lg bg-white/70 border border-pink-100">
                   <p className="text-[11px] uppercase text-gray-400 font-bold">
-                    Logged Cycles
+                    Logged Periods
                   </p>
                   <p className="font-semibold text-base text-gray-700 mt-0.5">
                     {insights ? insights.totalPeriods : "No data"}
@@ -374,31 +382,20 @@ export default function ProfileClient({
                 </div>
                 <div className="p-2.5 rounded-lg bg-white/70 border border-pink-100">
                   <p className="text-[11px] uppercase text-gray-400 font-bold">
-                    Next Period
-                  </p>
-                  <p className="font-semibold text-sm text-gray-700 mt-1 truncate">
-                    {formatDate(insights?.nextPeriodDate)}
-                  </p>
-                </div>
-                <div className="p-2.5 rounded-lg bg-white/70 border border-pink-100">
-                  <p className="text-[11px] uppercase text-gray-400 font-bold">
-                    Cycle Avg
+                    Logged Flows
                   </p>
                   <p className="font-semibold text-base text-gray-700 mt-0.5">
-                    {insights?.avgCycleLength
-                      ? `${insights.avgCycleLength}d`
-                      : `${cycleLength}d`}
+                    {loggedFlowCount > 0 ? loggedFlowCount : "No data"}
                   </p>
                 </div>
-                <div className="p-2.5 rounded-lg bg-white/70 border border-pink-100">
-                  <p className="text-[11px] uppercase text-gray-400 font-bold">
-                    Period Avg
-                  </p>
-                  <p className="font-semibold text-base text-gray-700 mt-0.5">
-                    {insights?.avgPeriodLength
-                      ? `${insights.avgPeriodLength}d`
-                      : `${periodLength}d`}
-                  </p>
+                <div className="col-span-2 p-2.5 rounded-lg bg-white/70 border border-pink-100 flex items-center justify-between">
+                  <span className="text-[11px] uppercase text-gray-400 font-bold flex items-center gap-1.5">
+                    <ShieldCheck className="h-3.5 w-3.5 text-primary" />
+                    Passkey Lock
+                  </span>
+                  <span className="font-semibold text-sm text-primary">
+                    {passkeyCount > 0 ? `${passkeyCount} active` : "Not set"}
+                  </span>
                 </div>
               </div>
 
@@ -422,48 +419,9 @@ export default function ProfileClient({
                   </div>
                 </div>
               </div>
-
-              <div className="p-3 rounded-xl bg-gray-50 border border-gray-200 flex items-center justify-between text-xs">
-                <span className="text-gray-600 font-medium flex items-center gap-1.5">
-                  <ShieldCheck className="h-4 w-4 text-primary" />
-                  Passkey Lock
-                </span>
-                <span className="font-semibold text-primary">
-                  {passkeyCount > 0 ? `${passkeyCount} active` : "Not set"}
-                </span>
-              </div>
             </div>
 
-            <div className="pt-2 border-t border-pink-100 space-y-2.5">
-              <HoldButton
-                doneLabel="All data deleted"
-                icon={<Trash2 className="h-4 w-4" />}
-                doneIcon={<Trash2 className="h-4 w-4" />}
-                backgroundColor="#ffffff"
-                fillColor="#b91c1c"
-                textColor="#b91c1c"
-                fillTextColor="#ffffff"
-                size="md"
-                radius={12}
-                fillDirection="right"
-                holdTime={4000}
-                releaseTime={200}
-                pressScale={0.97}
-                wave
-                waveAmplitude={6}
-                glow
-                resetAfter={2500}
-                disabled={deletingData}
-                onHold={handleDeleteData}
-                onTap={() => toast.info("Hold for 4s to delete all cycle data")}
-                className="w-full"
-                style={{
-                  "--hb-shadow": "inset 0 0 0 1px #fca5a5",
-                }}
-              >
-                {deletingData ? "Deleting data..." : "Hold to delete data"}
-              </HoldButton>
-
+            <div className="pt-3 border-t border-pink-100 flex flex-col gap-4">
               <HoldButton
                 doneLabel="Logging out..."
                 icon={<LogOut className="h-4 w-4" />}
@@ -490,6 +448,35 @@ export default function ProfileClient({
                 }}
               >
                 Hold to logout
+              </HoldButton>
+
+              <HoldButton
+                doneLabel="All data deleted"
+                icon={<Trash2 className="h-4 w-4" />}
+                doneIcon={<Trash2 className="h-4 w-4" />}
+                backgroundColor="#18181b"
+                fillColor="#000000"
+                textColor="#f4f4f5"
+                fillTextColor="#ffffff"
+                size="md"
+                radius={12}
+                fillDirection="right"
+                holdTime={4000}
+                releaseTime={200}
+                pressScale={0.97}
+                wave
+                waveAmplitude={6}
+                glow
+                resetAfter={2500}
+                disabled={deletingData}
+                onHold={handleDeleteData}
+                onTap={() => toast.info("Hold for 4s to delete all cycle data")}
+                className="w-full"
+                style={{
+                  "--hb-shadow": "inset 0 0 0 1px rgba(255, 255, 255, 0.12)",
+                }}
+              >
+                {deletingData ? "Deleting data..." : "Hold to delete data"}
               </HoldButton>
             </div>
           </div>
@@ -570,7 +557,11 @@ export default function ProfileClient({
             ) : (
               <div className="space-y-4">
                 {/* Email Reminders */}
-                <div className="rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 flex items-center justify-between gap-2">
+                <div
+                  className={`rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 flex items-center justify-between gap-2 transition-opacity ${
+                    customizeLocked ? "opacity-60 pointer-events-none" : ""
+                  }`}
+                >
                   <div>
                     <p className="text-sm font-semibold text-primary">
                       Reminders
@@ -580,41 +571,43 @@ export default function ProfileClient({
                     </p>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        writeLockCookie(
-                          EMAIL_LOCK_COOKIE,
-                          "terriva-email-lock-change",
-                          !emailLocked,
-                        )
-                      }
-                      title={
-                        emailLocked
-                          ? "Unlock reminder toggle"
-                          : "Lock reminder toggle"
-                      }
-                      aria-label={
-                        emailLocked
-                          ? "Unlock reminder toggle"
-                          : "Lock reminder toggle"
-                      }
-                      className={`inline-flex items-center justify-center h-8 w-8 rounded-full border transition cursor-pointer ${
-                        emailLocked
-                          ? "bg-primary/10 border-primary/30 text-primary"
-                          : "bg-white border-gray-200 text-gray-400 hover:text-gray-600"
-                      }`}
-                    >
-                      {emailLocked ? (
-                        <Lock className="h-3 w-3" />
-                      ) : (
-                        <Unlock className="h-3 w-3" />
-                      )}
-                    </button>
+                    {!customizeLocked && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          writeLockCookie(
+                            EMAIL_LOCK_COOKIE,
+                            "terriva-email-lock-change",
+                            !emailLocked,
+                          )
+                        }
+                        title={
+                          emailLocked
+                            ? "Unlock reminder toggle"
+                            : "Lock reminder toggle"
+                        }
+                        aria-label={
+                          emailLocked
+                            ? "Unlock reminder toggle"
+                            : "Lock reminder toggle"
+                        }
+                        className={`inline-flex items-center justify-center h-8 w-8 rounded-full border transition cursor-pointer ${
+                          emailLocked
+                            ? "bg-primary/10 border-primary/30 text-primary"
+                            : "bg-white border-gray-200 text-gray-400 hover:text-gray-600"
+                        }`}
+                      >
+                        {emailLocked ? (
+                          <Lock className="h-3 w-3" />
+                        ) : (
+                          <Unlock className="h-3 w-3" />
+                        )}
+                      </button>
+                    )}
 
                     <button
                       onClick={async () => {
-                        if (emailLocked) return;
+                        if (emailLocked || customizeLocked) return;
                         const next = !emailEnabled;
                         setEmailEnabled(next);
                         setSavingEmailPref(true);
@@ -641,10 +634,10 @@ export default function ProfileClient({
                           setSavingEmailPref(false);
                         }
                       }}
-                      disabled={savingEmailPref || emailLocked}
+                      disabled={savingEmailPref || emailLocked || customizeLocked}
                       className={`relative inline-flex h-6 w-11 items-center rounded-full transition
     ${emailEnabled ? "bg-primary" : "bg-gray-primary opacity-30"}
-    ${savingEmailPref || emailLocked ? "cursor-not-allowed opacity-45" : "cursor-pointer"}
+    ${savingEmailPref || emailLocked || customizeLocked ? "cursor-not-allowed opacity-45" : "cursor-pointer"}
   `}
                     >
                       <span

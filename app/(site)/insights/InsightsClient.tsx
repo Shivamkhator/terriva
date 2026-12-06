@@ -156,7 +156,7 @@ function cycleRegularityScore(cycleLengths: number[]) {
   if (cycleLengths.length < 3) {
     return {
       score: null,
-      label: "3+ cycles needed",
+      label: "More data required",
     };
   }
 
@@ -241,7 +241,7 @@ export default function InsightsClient({
     initialFlows === undefined,
   );
   const [activeFertilityInfo, setActiveFertilityInfo] = useState<
-    "period" | "range" | "today" | null
+    "period" | "range" | "next" | "today" | null
   >(null);
   const [userDefaults, setUserDefaults] = useState<{
     defaultCycleLength: number;
@@ -587,9 +587,13 @@ export default function InsightsClient({
       4,
       Math.min(100, (periodDays / cycle) * 100),
     );
+    const nextPeriodWidthPct = cycleStats.nextPeriodDate
+      ? Math.max(4, Math.min(periodWidthPct, Math.max(4, 100 - endPct - 2)))
+      : 0;
 
     let rangeLabel: string | null = null;
     let periodLabel: string | null = null;
+    let nextPeriodLabel: string | null = null;
     if (cycleStats.lastPeriod?.startDate) {
       const base = new Date(cycleStats.lastPeriod.startDate);
       base.setHours(0, 0, 0, 0);
@@ -605,19 +609,39 @@ export default function InsightsClient({
       periodEnd.setHours(0, 0, 0, 0);
       periodLabel = `${formatDate(base)} – ${formatDate(periodEnd)}`;
     }
+    if (cycleStats.nextPeriodDate) {
+      const nextStart = new Date(cycleStats.nextPeriodDate);
+      nextStart.setHours(0, 0, 0, 0);
+      const nextEnd = new Date(
+        nextStart.getTime() +
+          (Math.max(
+            1,
+            cycleStats.avgPeriodLength ?? userDefaults.defaultPeriodLength,
+          ) -
+            1) *
+            24 *
+            60 *
+            60 *
+            1000,
+      );
+      nextPeriodLabel = `${formatDate(nextStart)} – ${formatDate(nextEnd)}`;
+    }
 
     return {
       startPct,
       widthPct: Math.max(8, endPct - startPct),
       todayPct,
       periodWidthPct,
+      nextPeriodWidthPct,
       rangeLabel,
       periodLabel,
+      nextPeriodLabel,
     };
   }, [
     currentDay,
     totalDays,
     cycleStats.lastPeriod,
+    cycleStats.nextPeriodDate,
     cycleStats.avgPeriodLength,
     userDefaults.defaultPeriodLength,
   ]);
@@ -711,7 +735,7 @@ export default function InsightsClient({
                   onClick={() => router.push("/dashboard")}
                   className="bg-white/20 hover:bg-white/30 text-white font-medium h-10 flex items-center gap-2"
                 >
-                  Dashboard
+                  Go to Dashboard
                   <ChevronRightIcon className="h-4 w-4" />
                 </Button>
               </div>
@@ -898,7 +922,7 @@ export default function InsightsClient({
                                   </span>
                                   <InfoTooltip
                                     label="Fertility Window"
-                                    text="Red marks your period, green marks the fertile window (4 days before to 1 day after ovulation), and the arrow marks today. Tap any to view dates."
+                                    text="Dark red marks your last period, green marks the fertile window (4 days before to 1 day after ovulation), bright red marks your next expected period, and the arrow marks today. Tap any to view dates."
                                     align="left"
                                   />
                                 </div>
@@ -928,10 +952,10 @@ export default function InsightsClient({
                                         prev === "period" ? null : "period",
                                       )
                                     }
-                                    aria-label="Show period date range"
-                                    className={`absolute left-0 top-0 h-full rounded-full bg-red-400 hover:bg-red-500 transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-red-600 ${
+                                    aria-label="Show last period date range"
+                                    className={`absolute left-0 top-0 h-full rounded-full bg-red-800 hover:bg-red-900 transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-red-900 ${
                                       activeFertilityInfo === "period"
-                                        ? "ring-2 ring-red-600/50"
+                                        ? "ring-2 ring-red-900/50"
                                         : ""
                                     }`}
                                     style={{
@@ -956,6 +980,25 @@ export default function InsightsClient({
                                       width: `${fertilityVisual.widthPct}%`,
                                     }}
                                   />
+                                  {fertilityVisual.nextPeriodWidthPct > 0 && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setActiveFertilityInfo((prev) =>
+                                          prev === "next" ? null : "next",
+                                        )
+                                      }
+                                      aria-label="Show next period date range"
+                                      className={`absolute right-0 top-0 h-full rounded-full bg-red-500 hover:bg-red-400 transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-red-500 ${
+                                        activeFertilityInfo === "next"
+                                          ? "ring-2 ring-red-500/50"
+                                          : ""
+                                      }`}
+                                      style={{
+                                        width: `${fertilityVisual.nextPeriodWidthPct}%`,
+                                      }}
+                                    />
+                                  )}
                                   <button
                                     type="button"
                                     onClick={() =>
@@ -1001,22 +1044,28 @@ export default function InsightsClient({
                                 <div
                                   className={`flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-xs border ${
                                     activeFertilityInfo === "period"
-                                      ? "bg-red-50 border-red-200 text-red-800"
-                                      : activeFertilityInfo === "range"
-                                        ? "bg-emerald-50 border-emerald-200 text-emerald-800"
-                                        : "bg-slate-50 border-slate-200 text-primary"
+                                      ? "bg-red-100 border-red-300 text-red-900"
+                                      : activeFertilityInfo === "next"
+                                        ? "bg-red-50 border-red-200 text-red-700"
+                                        : activeFertilityInfo === "range"
+                                          ? "bg-emerald-50 border-emerald-200 text-emerald-800"
+                                          : "bg-slate-50 border-slate-200 text-primary"
                                   }`}
                                 >
                                   <span className="font-medium">
                                     {activeFertilityInfo === "period"
                                       ? fertilityVisual.periodLabel
-                                        ? `Period: ${fertilityVisual.periodLabel}`
-                                        : "Period dates unavailable"
-                                      : activeFertilityInfo === "range"
-                                        ? fertilityVisual.rangeLabel
-                                          ? `Fertile window: ${fertilityVisual.rangeLabel}`
-                                          : "Fertile window unavailable"
-                                        : `Today: ${formatDate(new Date())} (Day ${currentDay})`}
+                                        ? `Last period: ${fertilityVisual.periodLabel}`
+                                        : "Last period dates unavailable"
+                                      : activeFertilityInfo === "next"
+                                        ? fertilityVisual.nextPeriodLabel
+                                          ? `Next period: ${fertilityVisual.nextPeriodLabel}`
+                                          : "Next period dates unavailable"
+                                        : activeFertilityInfo === "range"
+                                          ? fertilityVisual.rangeLabel
+                                            ? `Fertile window: ${fertilityVisual.rangeLabel}`
+                                            : "Fertile window unavailable"
+                                          : `Today: ${formatDate(new Date())} (Day ${currentDay})`}
                                   </span>
                                   <button
                                     type="button"

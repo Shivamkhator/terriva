@@ -4,6 +4,7 @@ import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { hashEmail } from "@/lib/crypto";
 import {
+  getCachedFlowCount,
   getCachedInsights,
   getCachedPasskeyCount,
   getCachedUserPreferences,
@@ -18,30 +19,36 @@ export default async function ProfilePage() {
   if (!session) redirect("/login");
 
   const userId = session.user?.id;
-  const [cachedPrefs, initialInsights, passkeyCount, initialUnlocked] =
-    await Promise.all([
-      userId
-        ? getCachedUserPreferences(userId).catch(() => null)
-        : session.user?.email
-          ? prisma.user
-              .findUnique({
-                where: { emailHash: hashEmail(session.user.email) },
-                select: {
-                  emailNotifications: true,
-                  defaultCycleLength: true,
-                  defaultPeriodLength: true,
-                },
-              })
-              .catch(() => null)
-          : Promise.resolve(null),
-      userId
-        ? getCachedInsights(userId).catch(() => null)
+  const [
+    cachedPrefs,
+    initialInsights,
+    passkeyCount,
+    flowCount,
+    initialUnlocked,
+  ] = await Promise.all([
+    userId
+      ? getCachedUserPreferences(userId).catch(() => null)
+      : session.user?.email
+        ? prisma.user
+            .findUnique({
+              where: { emailHash: hashEmail(session.user.email) },
+              select: {
+                emailNotifications: true,
+                defaultCycleLength: true,
+                defaultPeriodLength: true,
+              },
+            })
+            .catch(() => null)
         : Promise.resolve(null),
-      userId
-        ? getCachedPasskeyCount(userId).catch(() => 0)
-        : Promise.resolve(0),
-      isPasskeyCookieValid(userId),
-    ]);
+    userId
+      ? getCachedInsights(userId).catch(() => null)
+      : Promise.resolve(null),
+    userId
+      ? getCachedPasskeyCount(userId).catch(() => 0)
+      : Promise.resolve(0),
+    userId ? getCachedFlowCount(userId).catch(() => 0) : Promise.resolve(0),
+    isPasskeyCookieValid(userId),
+  ]);
 
   const initialPreferences = cachedPrefs ?? {
     emailNotifications: false,
@@ -56,6 +63,7 @@ export default async function ProfilePage() {
         initialPreferences={initialPreferences}
         initialInsights={initialInsights}
         passkeyCount={passkeyCount}
+        flowCount={flowCount}
       />
     </PasskeyGuard>
   );

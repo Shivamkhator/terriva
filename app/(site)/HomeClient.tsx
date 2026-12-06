@@ -105,18 +105,14 @@ export default function HomeClient({
 
     if (isRedirectDone) {
       setIsCheckingRedirect(false);
+    } else {
+      sessionStorage.setItem("terriva_home_redirect_done", "true");
+      router.replace("/dashboard");
+      return;
     }
 
     // If data was preloaded on the server, avoid redundant browser fetches
     if (initialInsights !== undefined && initialPeriods !== undefined) {
-      if (!isRedirectDone) {
-        sessionStorage.setItem("terriva_home_redirect_done", "true");
-        if (initialInsights) {
-          router.replace("/insights");
-        } else {
-          router.replace("/dashboard");
-        }
-      }
       return;
     }
 
@@ -138,22 +134,8 @@ export default function HomeClient({
           const periodsData = await perRes.json();
           setPeriods(periodsData);
         }
-
-        // Initial redirect only when opening website for the first time in this session
-        if (!isRedirectDone) {
-          sessionStorage.setItem("terriva_home_redirect_done", "true");
-          if (insightsData) {
-            router.replace("/insights");
-          } else {
-            router.replace("/dashboard");
-          }
-        }
       } catch (e) {
         console.error("Insights load failed", e);
-        if (!isRedirectDone) {
-          sessionStorage.setItem("terriva_home_redirect_done", "true");
-          router.replace("/dashboard");
-        }
       } finally {
         setLoadingInsights(false);
       }

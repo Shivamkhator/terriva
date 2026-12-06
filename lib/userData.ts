@@ -136,3 +136,13 @@ export async function getCachedPasskeyCount(userId: string): Promise<number> {
     { tags: [userDataTag(userId)], revalidate: 300 },
   )();
 }
+
+export async function getCachedFlowCount(userId: string): Promise<number> {
+  return unstable_cache(
+    async () => {
+      return prisma.dailyFlow.count({ where: { userId } });
+    },
+    ["flow-count", userId],
+    { tags: [userDataTag(userId)], revalidate: 300 },
+  )();
+}
