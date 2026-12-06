@@ -2,7 +2,7 @@ import { NextRequest, NextResponse, after } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { embedDailyFlow } from "@/lib/embeddings";
+import { embedDailyFlow, deleteEmbedding } from "@/lib/embeddings";
 import { hashEmail } from "@/lib/crypto";
 import { getCachedFlows, revalidateUserData } from "@/lib/userData";
 
@@ -52,14 +52,17 @@ export async function DELETE(req: NextRequest) {
 
     const { date } = await req.json();
 
-    await prisma.dailyFlow.delete({
+    const deletedFlow = await prisma.dailyFlow.delete({
       where: {
         userId_date: {
           userId,
           date: new Date(date),
         },
       },
+      select: { id: true },
     });
+
+    await deleteEmbedding(userId, "flow", deletedFlow.id);
 
     revalidateUserData(userId);
     return NextResponse.json({ success: true });

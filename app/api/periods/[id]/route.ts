@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma"
 import { getServerSession } from "next-auth"
 import { authOptions } from "@/lib/auth"
 import { calculateInsights } from "@/lib/cycleInsights"
+import { deleteEmbedding } from "@/lib/embeddings"
 import { revalidateUserData } from "@/lib/userData"
 
 export async function DELETE(
@@ -30,9 +31,12 @@ export async function DELETE(
       return NextResponse.json({ error: "Forbidden" }, { status: 403 })
     }
 
-    await prisma.period.delete({
-      where: { id },
-    })
+    await Promise.all([
+      prisma.period.delete({
+        where: { id },
+      }),
+      deleteEmbedding(session.user.id, "period", id),
+    ])
 
     const [allPeriods, user] = await Promise.all([
       prisma.period.findMany({

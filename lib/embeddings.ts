@@ -10,7 +10,17 @@ export async function createEmbedding(text: string): Promise<number[]> {
   return result.embedding.values;
 }
 
-// Helper to embed period data
+export async function deleteEmbedding(
+  userId: string,
+  source: "period" | "flow" | "insight",
+  sourceId: string,
+) {
+  await prisma.embedding.deleteMany({
+    where: { userId, source, sourceId },
+  });
+}
+
+// Helper to embed period data (replaces any stale embedding for the same period)
 export async function embedPeriodData(period: Period) {
   const content = `Period from ${period.startDate.toDateString()}${
     period.endDate ? ` to ${period.endDate.toDateString()}` : " (ongoing)"
@@ -19,19 +29,23 @@ export async function embedPeriodData(period: Period) {
   const vector = await createEmbedding(content);
   const vectorString = `[${vector.join(",")}]`;
 
-  await prisma.$queryRawUnsafe(
-    `INSERT INTO "Embedding" ("id", "userId", "source", "sourceId", "content", "vector", "createdAt")
-     VALUES (gen_random_uuid()::text, $1, $2, $3, $4, $5::vector, NOW())
-     ON CONFLICT DO NOTHING`,
-    period.userId,
-    "period",
-    period.id,
-    content,
-    vectorString,
-  );
+  await prisma.$transaction([
+    prisma.embedding.deleteMany({
+      where: { userId: period.userId, source: "period", sourceId: period.id },
+    }),
+    prisma.$queryRawUnsafe(
+      `INSERT INTO "Embedding" ("id", "userId", "source", "sourceId", "content", "vector", "createdAt")
+       VALUES (gen_random_uuid()::text, $1, $2, $3, $4, $5::vector, NOW())`,
+      period.userId,
+      "period",
+      period.id,
+      content,
+      vectorString,
+    ),
+  ]);
 }
 
-// Helper to embed daily flow data
+// Helper to embed daily flow data (replaces any stale embedding for the same flow)
 export async function embedDailyFlow(flow: DailyFlow) {
   const intensityText = ["None", "Light", "Medium", "Heavy"][flow.intensity];
   const content = `Flow on ${flow.date.toDateString()}: ${intensityText} intensity`;
@@ -39,15 +53,20 @@ export async function embedDailyFlow(flow: DailyFlow) {
   const vector = await createEmbedding(content);
   const vectorString = `[${vector.join(",")}]`;
 
-  await prisma.$queryRawUnsafe(
-    `INSERT INTO "Embedding" ("id", "userId", "source", "sourceId", "content", "vector", "createdAt")
-     VALUES (gen_random_uuid()::text, $1, $2, $3, $4, $5::vector, NOW())`,
-    flow.userId,
-    "flow",
-    flow.id,
-    content,
-    vectorString,
-  );
+  await prisma.$transaction([
+    prisma.embedding.deleteMany({
+      where: { userId: flow.userId, source: "flow", sourceId: flow.id },
+    }),
+    prisma.$queryRawUnsafe(
+      `INSERT INTO "Embedding" ("id", "userId", "source", "sourceId", "content", "vector", "createdAt")
+       VALUES (gen_random_uuid()::text, $1, $2, $3, $4, $5::vector, NOW())`,
+      flow.userId,
+      "flow",
+      flow.id,
+      content,
+      vectorString,
+    ),
+  ]);
 }
 
 // Semantic search function

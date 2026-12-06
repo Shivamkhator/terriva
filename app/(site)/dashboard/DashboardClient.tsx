@@ -177,6 +177,12 @@ export default function DashboardClient({
     initialInsights ?? null,
   );
   const [, setLoadingInsights] = React.useState(initialInsights === undefined);
+
+  React.useEffect(() => {
+    if (initialInsights !== undefined) {
+      setInsights(initialInsights);
+    }
+  }, [initialInsights]);
   const tapTrackerRef = React.useRef<{
     dateStr: string | null;
     count: number;

@@ -27,6 +27,7 @@ import {
   Save,
   ShieldCheck,
   Sparkles,
+  Trash2,
   Unlock,
   User as UserIcon,
 } from "lucide-react";
@@ -126,7 +127,15 @@ export default function ProfileClient({
     initialPreferences?.defaultPeriodLength ?? 5,
   );
   const [savingCycleDefaults, setSavingCycleDefaults] = useState(false);
+  const [deletingData, setDeletingData] = useState(false);
+  const [insights, setInsights] = useState<SerializedCycleInsight>(
+    initialInsights ?? null,
+  );
   const autosaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    setInsights(initialInsights ?? null);
+  }, [initialInsights]);
 
   const avatarSeed =
     user?.email?.trim().toLowerCase() || user?.id || "terriva-user";
@@ -172,7 +181,7 @@ export default function ProfileClient({
     periodLength < SAFE_PERIOD_MIN || periodLength > SAFE_PERIOD_MAX;
   const isOutOfSafeRange = isCycleOutOfRange || isPeriodOutOfRange;
 
-  const activeCycleBase = initialInsights?.avgCycleLength ?? cycleLength;
+  const activeCycleBase = insights?.avgCycleLength ?? cycleLength;
   const estOvulationDay = Math.max(1, activeCycleBase - 14);
   const fertileStartDay = Math.max(1, estOvulationDay - 4);
   const fertileEndDay = estOvulationDay + 1;
@@ -255,6 +264,36 @@ export default function ProfileClient({
     setPeriodLength(5);
   };
 
+  const handleDeleteData = async () => {
+    setDeletingData(true);
+    try {
+      const res = await fetch("/api/user/data", { method: "DELETE" });
+      if (!res.ok) {
+        const err = await res.json().catch(() => null);
+        toast.error(err?.error || "Failed to delete cycle data");
+        return;
+      }
+
+      if (typeof window !== "undefined") {
+        for (let i = localStorage.length - 1; i >= 0; i--) {
+          const key = localStorage.key(i);
+          if (key?.startsWith("daily-suggestion-")) {
+            localStorage.removeItem(key);
+          }
+        }
+      }
+
+      setInsights(null);
+      toast.success("All cycle data deleted");
+      router.refresh();
+    } catch (error) {
+      console.error("Error deleting cycle data:", error);
+      toast.error("Something went wrong deleting data");
+    } finally {
+      setDeletingData(false);
+    }
+  };
+
   const handleLogout = () => {
     clearLockState();
     if (typeof window !== "undefined") {
@@ -313,7 +352,7 @@ export default function ProfileClient({
                     Logged Cycles
                   </p>
                   <p className="font-semibold text-base text-gray-700 mt-0.5">
-                    {initialInsights ? initialInsights.totalPeriods : "No data"}
+                    {insights ? insights.totalPeriods : "No data"}
                   </p>
                 </div>
                 <div className="p-2.5 rounded-lg bg-white/70 border border-pink-100">
@@ -321,7 +360,7 @@ export default function ProfileClient({
                     Next Period
                   </p>
                   <p className="font-semibold text-sm text-gray-700 mt-1 truncate">
-                    {formatDate(initialInsights?.nextPeriodDate)}
+                    {formatDate(insights?.nextPeriodDate)}
                   </p>
                 </div>
                 <div className="p-2.5 rounded-lg bg-white/70 border border-pink-100">
@@ -329,8 +368,8 @@ export default function ProfileClient({
                     Cycle Avg
                   </p>
                   <p className="font-semibold text-base text-gray-700 mt-0.5">
-                    {initialInsights?.avgCycleLength
-                      ? `${initialInsights.avgCycleLength}d`
+                    {insights?.avgCycleLength
+                      ? `${insights.avgCycleLength}d`
                       : `${cycleLength}d`}
                   </p>
                 </div>
@@ -339,8 +378,8 @@ export default function ProfileClient({
                     Period Avg
                   </p>
                   <p className="font-semibold text-base text-gray-700 mt-0.5">
-                    {initialInsights?.avgPeriodLength
-                      ? `${initialInsights.avgPeriodLength}d`
+                    {insights?.avgPeriodLength
+                      ? `${insights.avgPeriodLength}d`
                       : `${periodLength}d`}
                   </p>
                 </div>
@@ -456,7 +495,36 @@ export default function ProfileClient({
               </div>
             </div>
 
-            <div className="pt-2 border-t border-pink-100">
+            <div className="pt-2 border-t border-pink-100 space-y-2.5">
+              <HoldButton
+                doneLabel="All data deleted"
+                icon={<Trash2 className="h-4 w-4" />}
+                doneIcon={<Trash2 className="h-4 w-4" />}
+                backgroundColor="#ffffff"
+                fillColor="#b91c1c"
+                textColor="#b91c1c"
+                fillTextColor="#ffffff"
+                size="md"
+                radius={12}
+                fillDirection="right"
+                holdTime={4000}
+                releaseTime={200}
+                pressScale={0.97}
+                wave
+                waveAmplitude={6}
+                glow
+                resetAfter={2500}
+                disabled={deletingData}
+                onHold={handleDeleteData}
+                onTap={() => toast.info("Hold for 4s to delete all cycle data")}
+                className="w-full"
+                style={{
+                  "--hb-shadow": "inset 0 0 0 1px #fca5a5",
+                }}
+              >
+                {deletingData ? "Deleting data..." : "Hold to delete data"}
+              </HoldButton>
+
               <HoldButton
                 doneLabel="Logging out..."
                 icon={<LogOut className="h-4 w-4" />}
