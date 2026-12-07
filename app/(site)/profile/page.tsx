@@ -1,9 +1,18 @@
+import type { Metadata } from "next";
 import { getServerSession } from "next-auth";
 import { PasskeyGuard } from "@/components/PasskeyGuard";
 import { authOptions } from "@/lib/auth";
 import { isPasskeyCookieValid } from "@/lib/passkeyCookie";
 import { redirect } from "next/navigation";
 import ProfileClient from "./ProfileClient";
+
+export const metadata: Metadata = {
+  title: "Profile",
+  robots: {
+    index: false,
+    follow: false,
+  },
+};
 
 export default async function ProfilePage({
   searchParams,

@@ -1,13 +1,6 @@
-import type { Metadata } from "next";
 import Navbar from "@/components/Navbar";
 
-export const metadata: Metadata = {
-  title: "Terriva",
-  icons: "/Terriva.png",
-  description: "A Period Tracker Built for You",
-};
-
-export default function RootLayout({
+export default function SiteLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;

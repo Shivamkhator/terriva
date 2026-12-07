@@ -15,6 +15,7 @@ import {
   PreviewCardTrigger,
 } from "@/components/animate-ui/components/base/preview-card";
 import type { SerializedCycleInsight, SerializedPeriod } from "@/lib/userData";
+import { HOME_FAQS } from "@/lib/seo";
 import {
   fetchAllUserDataInParallel,
   getCachedCycleData,
@@ -225,6 +226,7 @@ export default function HomeClient({
         periods={periods}
       />
       <ScrollCarouselSection />
+      <OverviewAndFaqSection />
       <FooterSection />
     </div>
   );
@@ -518,6 +520,51 @@ function CarouselSlide({
         </div>
       </div>
     </motion.div>
+  );
+}
+
+function OverviewAndFaqSection() {
+  return (
+    <section
+      aria-labelledby="terriva-faq-heading"
+      className="relative z-20 border-t border-primary/15 bg-background px-6 py-20 md:px-12 lg:px-24"
+    >
+      <div className="mx-auto max-w-5xl space-y-12">
+        <div className="space-y-4">
+          <p className="text-xs font-bold uppercase tracking-[0.25em] text-primary/70">
+            Privacy-First Menstrual Health
+          </p>
+          <h2
+            id="terriva-faq-heading"
+            className="text-3xl font-bold tracking-tight text-primary md:text-5xl"
+          >
+            Built for clarity, encrypted for peace of mind
+          </h2>
+          <p className="max-w-3xl text-base leading-relaxed text-gray-primary md:text-lg">
+            Terriva helps you track periods and daily flow, estimate upcoming
+            cycles and fertility windows, and ask cycle questions with Your
+            Assistant—while keeping personal profile fields encrypted with
+            AES-256-GCM and optionally protected behind a WebAuthn Passkey Lock.
+          </p>
+        </div>
+
+        <div className="grid gap-4 md:grid-cols-2">
+          {HOME_FAQS.map((item) => (
+            <article
+              key={item.question}
+              className="rounded-2xl border border-primary/15 bg-card/80 p-6 shadow-xs"
+            >
+              <h3 className="text-lg font-bold text-primary">
+                {item.question}
+              </h3>
+              <p className="mt-2 text-sm leading-relaxed text-gray-primary">
+                {item.answer}
+              </p>
+            </article>
+          ))}
+        </div>
+      </div>
+    </section>
   );
 }
 

@@ -1,9 +1,18 @@
+import type { Metadata } from "next";
 import { getServerSession } from "next-auth";
 import { PasskeyGuard } from "@/components/PasskeyGuard";
 import { authOptions } from "@/lib/auth";
 import { isPasskeyCookieValid } from "@/lib/passkeyCookie";
 import { redirect } from "next/navigation";
 import InsightsClient from "./InsightsClient";
+
+export const metadata: Metadata = {
+  title: "Insights & Assistant",
+  robots: {
+    index: false,
+    follow: false,
+  },
+};
 
 export default async function InsightsPage({
   searchParams,

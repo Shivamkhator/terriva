@@ -1,33 +1,115 @@
 import type { Metadata } from "next";
 import { Toaster } from "sonner";
 import Providers from "@/components/Providers";
+import GoogleAnalytics from "@/components/GoogleAnalytics";
 import "./globals.css";
 import { Noto_Serif } from "next/font/google";
 import InstallPrompt from "@/components/InstallPrompt";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
+import {
+  SITE_DESCRIPTION,
+  SITE_KEYWORDS,
+  SITE_NAME,
+  SITE_TITLE,
+  SITE_URL,
+} from "@/lib/seo";
 
 const notoSerif = Noto_Serif({
   subsets: ["latin"],
   weight: ["400", "700"],
 });
 
+const googleVerification =
+  process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION?.trim();
+
 export const metadata: Metadata = {
-  title: "Terriva",
-  icons: "/Terriva.png",
-  description: "Your insights, only yours.",
+  metadataBase: new URL(SITE_URL),
+  title: {
+    default: SITE_TITLE,
+    template: "%s | Terriva",
+  },
+  description: SITE_DESCRIPTION,
+  applicationName: SITE_NAME,
+  keywords: SITE_KEYWORDS,
+  authors: [{ name: "SkyBee", url: SITE_URL }],
+  creator: "SkyBee",
+  publisher: "SkyBee",
+  category: "Health & Fitness",
+  alternates: {
+    canonical: "/",
+  },
+  icons: {
+    icon: "/Terriva.png",
+    apple: "/apple-touch-icon.png",
+  },
   manifest: "/manifest.json",
   appleWebApp: {
     capable: true,
     statusBarStyle: "black-translucent",
-    title: "Terriva",
+    title: SITE_NAME,
   },
+  openGraph: {
+    type: "website",
+    locale: "en_US",
+    url: SITE_URL,
+    siteName: SITE_NAME,
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
+    images: [
+      {
+        url: "/opengraph-image",
+        width: 1200,
+        height: 630,
+        alt: SITE_TITLE,
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
+    images: ["/opengraph-image"],
+  },
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      "max-image-preview": "large",
+      "max-snippet": -1,
+      "max-video-preview": -1,
+    },
+  },
+  ...(googleVerification
+    ? { verification: { google: googleVerification } }
+    : {}),
 };
 
 export const viewport = {
   width: "device-width",
   initialScale: 1,
   themeColor: "#052b33",
+};
+
+const appSchema = {
+  "@context": "https://schema.org",
+  "@type": "WebApplication",
+  name: SITE_NAME,
+  url: SITE_URL,
+  description: SITE_DESCRIPTION,
+  applicationCategory: "HealthApplication",
+  operatingSystem: "Any",
+  creator: {
+    "@type": "Organization",
+    name: "SkyBee",
+  },
+  offers: {
+    "@type": "Offer",
+    price: "0",
+    priceCurrency: "USD",
+  },
 };
 
 export default async function RootLayout({
@@ -40,7 +122,7 @@ export default async function RootLayout({
   return (
     <html lang="en">
       <head>
-        <meta name="apple-mobile-mobile-app-capable" content="yes" />
+        <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta
           name="apple-mobile-web-app-status-bar-style"
           content="translucent"
@@ -54,6 +136,11 @@ export default async function RootLayout({
         />
       </head>
       <body className={notoSerif.className}>
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(appSchema) }}
+        />
+        <GoogleAnalytics />
         <InstallPrompt />
         <Providers initialSession={session} attribute="class" defaultTheme="light">
           {children}
