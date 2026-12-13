@@ -445,7 +445,7 @@ export default function ProfileClient({
   };
 
   return (
-    <div className="min-h-screen">
+    <div className="min-h-screen animate-in fade-in duration-300">
       <div className="flex w-full max-w-5xl mx-auto flex-col gap-2 p-4 md:p-8">
         {/* Header */}
         <div className="relative mb-4 overflow-hidden rounded-2xl bg-primary p-8 text-white">

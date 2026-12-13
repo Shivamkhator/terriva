@@ -1037,7 +1037,7 @@ export default function DashboardClient({
   );
 
   return (
-    <div className="min-h-screen">
+    <div className="min-h-screen animate-in fade-in duration-300">
       <div className="flex w-full max-w-5xl mx-auto flex-col gap-2 p-4 md:p-8">
         {/* Header */}
         <div className="relative overflow-hidden rounded-2xl bg-primary p-8 text-white">
@@ -1130,7 +1130,7 @@ export default function DashboardClient({
                             <Button
                               variant="outline"
                               id="flow-date"
-                              className="w-full justify-between font-normal h-12 border-2 hover:border-pink-300"
+                              className="w-full justify-between font-normal h-12 bg-white hover:bg-pink-50/50 border-2 hover:border-pink-300"
                             >
                               <span className="text-sm">
                                 {flowDate
@@ -1278,7 +1278,7 @@ export default function DashboardClient({
                               <Button
                                 variant="outline"
                                 id="start-date"
-                                className="w-full justify-between font-normal h-12 border-2 hover:border-pink-300"
+                                className="w-full justify-between font-normal h-12 bg-white hover:bg-pink-50/50 border-2 hover:border-pink-300"
                               >
                                 <span className="text-sm">{startDate}</span>
                                 <ChevronDown className="ml-2 h-4 w-4 shrink-0 text-pink-500" />
@@ -1330,7 +1330,7 @@ export default function DashboardClient({
                                 <Button
                                   variant="outline"
                                   id="end-date"
-                                  className="w-full justify-between font-normal h-12 border-2 hover:border-pink-300 disabled:bg-gray-100 disabled:text-gray-400 disabled:border-gray-200 disabled:opacity-100"
+                                  className="w-full justify-between font-normal h-12 bg-white hover:bg-pink-50/50 border-2 hover:border-pink-300 disabled:bg-gray-100 disabled:text-gray-400 disabled:border-gray-200 disabled:opacity-100"
                                   disabled={!hasEnded || !dateRange.from}
                                 >
                                   <span className="text-sm">{endDate}</span>

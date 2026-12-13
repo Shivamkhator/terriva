@@ -4,6 +4,7 @@ import type { MouseEvent, ReactNode } from "react";
 import { useSyncExternalStore } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { AuroraText } from "@/components/ui/aurora-text";
 import { TypewriterEffectSmooth } from "@/components/ui/typewriter-effect";
 
 export const emptyAuthSubscribe = () => () => {};
@@ -61,10 +62,20 @@ export default function AuthShell({
       <div className="flex w-full">
         {/* Left VIBGYOR solid-color panel */}
         <div
-          className="hidden h-screen overflow-hidden md:block md:w-2/5 lg:w-3/5 transition-colors duration-500"
+          className="hidden h-screen overflow-hidden md:flex md:w-2/5 lg:w-3/5 items-center justify-center p-10 transition-colors duration-500"
           style={{ backgroundColor: activeColor }}
           aria-hidden="true"
-        />
+        >
+          <p className="text-[5.5vw] lg:text-[6.5vw] leading-[0.88] font-bold text-primary tracking-tighter uppercase mix-blend-darken select-none">
+            Clarity{" "}
+            <span className="italic font-serif font-light ml-[3vw] block">
+              <AuroraText colors={["#004D4D", "#66B2B2"]}>
+                Every&nbsp;
+              </AuroraText>
+            </span>
+            Month
+          </p>
+        </div>
 
         {/* Right auth panel */}
         <div className="w-full flex items-center justify-center overflow-hidden bg-background p-8 md:w-3/5 lg:w-2/5 sm:p-16">

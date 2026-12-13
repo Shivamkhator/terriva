@@ -4,7 +4,7 @@ import { ArrowLeft, HelpCircle } from "lucide-react";
 import { HOME_FAQS } from "@/lib/seo";
 
 export const metadata: Metadata = {
-  title: "FAQ",
+  title: "FAQs",
   description:
     "Frequently asked questions about Terriva by Vamzeno, cycle predictions, passkey lock, and privacy.",
   alternates: {
@@ -26,7 +26,7 @@ export default function FaqPage() {
           </Link>
           <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">
             <HelpCircle className="h-3.5 w-3.5" />
-            Help &amp; FAQ
+            Help &amp; FAQs
           </span>
         </div>
 

@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import { PasskeyGuard } from "@/components/PasskeyGuard";
 import { getCachedServerSession } from "@/lib/auth";
 import { isPasskeyCookieValid } from "@/lib/passkeyCookie";
-import { getUserPageBundle, resolveExistingUserId } from "@/lib/userData";
 import { redirect } from "next/navigation";
 import ProfileClient from "./ProfileClient";
 
@@ -20,40 +19,17 @@ export default async function ProfilePage({
   searchParams: Promise<{ tab?: string }>;
 }) {
   const session = await getCachedServerSession();
-  const userId =
-    session?.user?.id ?? (await resolveExistingUserId(session));
 
-  if (!session?.user || !userId) redirect("/login");
+  if (!session?.user?.id) redirect("/login");
 
   const resolvedParams = await searchParams;
   const initialTab =
     resolvedParams?.tab === "customize" ? "customize" : "account";
-
-  const [initialUnlocked, bundle] = await Promise.all([
-    isPasskeyCookieValid(userId),
-    getUserPageBundle(userId, {
-      includeInsights: true,
-      includePreferences: true,
-      includeCounts: true,
-    }),
-  ]);
-
-  if (!bundle.exists) redirect("/login");
+  const initialUnlocked = await isPasskeyCookieValid(session.user.id);
 
   return (
-    <PasskeyGuard
-      userId={userId}
-      initialUnlocked={initialUnlocked}
-      initialPasskeyCount={bundle.passkeyCount ?? 0}
-    >
-      <ProfileClient
-        user={{ ...session.user, id: userId }}
-        initialTab={initialTab}
-        initialPreferences={bundle.preferences}
-        initialInsights={bundle.insights ?? null}
-        passkeyCount={bundle.passkeyCount ?? 0}
-        flowCount={bundle.flowCount ?? 0}
-      />
+    <PasskeyGuard userId={session.user.id} initialUnlocked={initialUnlocked}>
+      <ProfileClient user={session.user} initialTab={initialTab} />
     </PasskeyGuard>
   );
 }

@@ -619,7 +619,7 @@ function FooterSection() {
           Privacy Policy
         </Link>
         <Link href="/faq" className="hover:text-white underline underline-offset-4">
-          FAQ
+          FAQs
         </Link>
         <Link href="/terms" className="hover:text-white underline underline-offset-4">
           Terms &amp; Conditions

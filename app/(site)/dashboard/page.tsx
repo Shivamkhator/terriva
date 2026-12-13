@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import { PasskeyGuard } from "@/components/PasskeyGuard";
 import { getCachedServerSession } from "@/lib/auth";
 import { isPasskeyCookieValid } from "@/lib/passkeyCookie";
-import { getUserPageBundle, resolveExistingUserId } from "@/lib/userData";
 import { redirect } from "next/navigation";
 import DashboardClient from "./DashboardClient";
 
@@ -16,35 +15,14 @@ export const metadata: Metadata = {
 
 export default async function DashboardPage() {
   const session = await getCachedServerSession();
-  const userId =
-    session?.user?.id ?? (await resolveExistingUserId(session));
 
-  if (!session?.user || !userId) redirect("/login");
+  if (!session?.user?.id) redirect("/login");
 
-  const [initialUnlocked, bundle] = await Promise.all([
-    isPasskeyCookieValid(userId),
-    getUserPageBundle(userId, {
-      includePeriods: true,
-      includeFlows: true,
-      includeInsights: true,
-      includeCounts: true,
-    }),
-  ]);
-
-  if (!bundle.exists) redirect("/login");
+  const initialUnlocked = await isPasskeyCookieValid(session.user.id);
 
   return (
-    <PasskeyGuard
-      userId={userId}
-      initialUnlocked={initialUnlocked}
-      initialPasskeyCount={bundle.passkeyCount ?? 0}
-    >
-      <DashboardClient
-        user={{ ...session.user, id: userId }}
-        initialPeriods={bundle.periods ?? []}
-        initialFlows={bundle.flows ?? []}
-        initialInsights={bundle.insights ?? null}
-      />
+    <PasskeyGuard userId={session.user.id} initialUnlocked={initialUnlocked}>
+      <DashboardClient user={session.user} />
     </PasskeyGuard>
   );
 }
