@@ -79,33 +79,28 @@ export default function CheckEmailPage() {
     },
   ];
 
-  const arr = [
-    "https://images.pexels.com/photos/285889/pexels-photo-285889.jpeg?auto=compress&cs=tinysrgb&w=1200",
-    "https://images.pexels.com/photos/733856/pexels-photo-733856.jpeg?auto=compress&cs=tinysrgb&w=1200",
-    "https://images.pexels.com/photos/7615876/pexels-photo-7615876.jpeg?auto=compress&cs=tinysrgb&w=1200",
-    "https://images.pexels.com/photos/12714815/pexels-photo-12714815.jpeg?auto=compress&cs=tinysrgb&w=1200",
-    "https://images.pexels.com/photos/289586/pexels-photo-289586.jpeg?auto=compress&cs=tinysrgb&w=1200",
-    "https://images.pexels.com/photos/27178124/pexels-photo-27178124.jpeg?auto=compress&cs=tinysrgb&w=1200",
-    "https://images.pexels.com/photos/710743/pexels-photo-710743.jpeg?auto=compress&cs=tinysrgb&w=1200",
+  const dayColors = [
+    "#ede9fe", // Violet (light)
+    "#e0e7ff", // Indigo (light)
+    "#dbeafe", // Blue (light)
+    "#dcfce7", // Green (light)
+    "#fef9c3", // Yellow (light)
+    "#ffedd5", // Orange (light)
+    "#fee2e2", // Red (light)
   ];
 
   const rand = useSyncExternalStore(emptySubscribe, getDayIndex, () => 0);
+  const activeColor = dayColors[rand] ?? dayColors[0];
 
   return (
     <div className="flex min-h-screen w-full items-center justify-center bg-background">
       <div className="flex w-full">
-        {/* Left image panel */}
-        <div className="hidden h-screen overflow-hidden md:block md:w-2/5 lg:w-3/5">
-          <Image
-            src={arr[rand]}
-            alt="Decorative sign-in image"
-            width={1200}
-            height={1080}
-            priority
-            sizes="(max-width: 768px) 0vw, (max-width: 1024px) 40vw, 60vw"
-            className="h-full w-full object-cover"
-          />
-        </div>
+        {/* Left solid-color panel */}
+        <div
+          className="hidden h-screen overflow-hidden md:block md:w-2/5 lg:w-3/5 transition-colors duration-500"
+          style={{ backgroundColor: activeColor }}
+          aria-hidden="true"
+        />
 
         {/* Right login panel */}
         <div className="w-full flex items-center justify-center overflow-hidden bg-background p-8 md:w-3/5 lg:w-2/5 sm:p-16">

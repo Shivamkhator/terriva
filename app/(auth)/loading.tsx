@@ -1,6 +1,6 @@
 export default function AuthLoading() {
   return (
-    <div className="flex min-h-screen w-full items-center justify-center bg-background animate-pulse">
+    <div className="flex min-h-screen w-full items-center justify-center bg-background animate-pulse animate-in fade-in duration-300">
       <div className="flex w-full">
         {/* Left image panel skeleton */}
         <div className="hidden h-screen md:block md:w-2/5 lg:w-3/5 bg-primary/15" />

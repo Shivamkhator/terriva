@@ -35,7 +35,9 @@ function diffUtcCalendarDays(target: Date, from: Date): number {
 
 function verifyCronAuthorization(req: Request): boolean {
   const cronSecret = process.env.CRON_SECRET;
-  if (!cronSecret) return true;
+  if (!cronSecret) {
+    return process.env.NODE_ENV !== "production";
+  }
   const authHeader = req.headers.get("authorization") ?? "";
   const expected = `Bearer ${cronSecret}`;
   if (authHeader.length !== expected.length) return false;

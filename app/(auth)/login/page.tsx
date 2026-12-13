@@ -15,6 +15,7 @@ const getDayIndex = () => new Date().getDay();
 export default function SignInPage() {
   const [email, setEmail] = useState("");
   const [status, setStatus] = useState<"idle" | "sending" | "sent">("idle");
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
 
   const router = useRouter();
   const { data: session, status: sessionStatus } = useSession();
@@ -27,6 +28,12 @@ export default function SignInPage() {
 
   const handleEmailLogin = async (e: FormEvent) => {
     e.preventDefault();
+    if (!acceptedTerms) {
+      toast.error(
+        "Please accept the Terms & Conditions, Privacy Policy, and essential cookies to continue.",
+      );
+      return;
+    }
     const trimmed = email.trim();
     if (!trimmed) return;
     setStatus("sending");
@@ -84,33 +91,28 @@ export default function SignInPage() {
     },
   ];
 
-  const arr = [
-    "https://images.pexels.com/photos/285889/pexels-photo-285889.jpeg?auto=compress&cs=tinysrgb&w=1200",
-    "https://images.pexels.com/photos/733856/pexels-photo-733856.jpeg?auto=compress&cs=tinysrgb&w=1200",
-    "https://images.pexels.com/photos/7615876/pexels-photo-7615876.jpeg?auto=compress&cs=tinysrgb&w=1200",
-    "https://images.pexels.com/photos/12714815/pexels-photo-12714815.jpeg?auto=compress&cs=tinysrgb&w=1200",
-    "https://images.pexels.com/photos/289586/pexels-photo-289586.jpeg?auto=compress&cs=tinysrgb&w=1200",
-    "https://images.pexels.com/photos/27178124/pexels-photo-27178124.jpeg?auto=compress&cs=tinysrgb&w=1200",
-    "https://images.pexels.com/photos/710743/pexels-photo-710743.jpeg?auto=compress&cs=tinysrgb&w=1200",
+  const dayColors = [
+    "#ede9fe", // Violet (light)
+    "#e0e7ff", // Indigo (light)
+    "#dbeafe", // Blue (light)
+    "#dcfce7", // Green (light)
+    "#fef9c3", // Yellow (light)
+    "#ffedd5", // Orange (light)
+    "#fee2e2", // Red (light)
   ];
 
   const rand = useSyncExternalStore(emptySubscribe, getDayIndex, () => 0);
+  const activeColor = dayColors[rand] ?? dayColors[0];
 
   return (
     <div className="flex min-h-screen w-full items-center justify-center bg-background">
       <div className="flex w-full">
-        {/* Left image panel */}
-        <div className="hidden h-screen overflow-hidden md:block md:w-2/5 lg:w-3/5">
-          <Image
-            src={arr[rand]}
-            alt="Decorative sign-in image"
-            width={1200}
-            height={1080}
-            priority
-            sizes="(max-width: 768px) 0vw, (max-width: 1024px) 40vw, 60vw"
-            className="h-full w-full object-cover"
-          />
-        </div>
+        {/* Left solid-color panel */}
+        <div
+          className="hidden h-screen overflow-hidden md:block md:w-2/5 lg:w-3/5 transition-colors duration-500"
+          style={{ backgroundColor: activeColor }}
+          aria-hidden="true"
+        />
 
         {/* Right login panel */}
         <div className="w-full flex items-center justify-center overflow-hidden bg-background p-8 md:w-3/5 lg:w-2/5 sm:p-16">
@@ -164,7 +166,7 @@ export default function SignInPage() {
               <button
                 type="submit"
                 disabled={status === "sending"}
-                className="relative w-full rounded-xl py-3 font-medium text-white transition-all duration-200 hover:-translate-x-0.5 hover:-translate-y-0.5 disabled:opacity-70 bg-action hover:bg-teal-700"
+                className="relative w-full rounded-xl py-3 font-medium text-white transition-all duration-200 hover:-translate-x-0.5 hover:-translate-y-0.5 disabled:opacity-70 bg-action hover:bg-teal-700 cursor-pointer"
                 style={{
                   border: "0.5px solid #2a2a2a",
                   boxShadow: "2px 2px 1px rgb(0, 0, 0)",
@@ -187,12 +189,18 @@ export default function SignInPage() {
               {/* Google */}
               <button
                 type="button"
-                onClick={() =>
+                onClick={() => {
+                  if (!acceptedTerms) {
+                    toast.error(
+                      "Please accept the Terms & Conditions, Privacy Policy, and essential cookies to continue.",
+                    );
+                    return;
+                  }
                   signIn("google", {
                     callbackUrl: "/",
-                  })
-                }
-                className="flex w-full items-center justify-center gap-2 rounded-xl border border-gray-primary bg-white py-2.5 px-6 font-medium text-gray-primary transition-all duration-200 hover:-translate-x-0.5 hover:-translate-y-0.5"
+                  });
+                }}
+                className="flex w-full items-center justify-center gap-2 rounded-xl border border-gray-primary bg-white py-2.5 px-6 font-medium text-gray-primary transition-all duration-200 hover:-translate-x-0.5 hover:-translate-y-0.5 cursor-pointer"
                 style={{
                   border: "0.5px solid #2aaa2a",
                   boxShadow: "4px 4px 2px rgb(0, 0, 0)",
@@ -203,6 +211,32 @@ export default function SignInPage() {
                 <Icon icon="flat-color-icons:google" className="h-5 w-5" />
                 Continue with Google
               </button>
+
+              <label className="flex items-start gap-2.5 text-xs text-gray-primary cursor-pointer select-none pt-2">
+                <input
+                  type="checkbox"
+                  checked={acceptedTerms}
+                  onChange={(e) => setAcceptedTerms(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 rounded border-gray-300 accent-teal-700 cursor-pointer shrink-0"
+                />
+                <span>
+                  I agree to the{" "}
+                  <Link
+                    href="/terms"
+                    className="font-semibold text-primary underline"
+                  >
+                    Terms &amp; Conditions
+                  </Link>
+                  ,{" "}
+                  <Link
+                    href="/privacy"
+                    className="font-semibold text-primary underline"
+                  >
+                    Privacy Policy
+                  </Link>
+                  , and essential cookies required for sign-in.
+                </span>
+              </label>
             </div>
 
             <p className="text-center text-sm text-gray-primary mt-4">

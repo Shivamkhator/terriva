@@ -931,16 +931,24 @@ export default function InsightsClient({
             {/* TAB 1: INSIGHTS */}
             <TabsContent value="insights">
               {loadingInsights || loadingPeriods || loadingFlows ? (
-                <div className="flex flex-col bg-white/80 backdrop-blur-sm border-pink-100 rounded-2xl p-4 md:p-6">
-                  <div className="flex flex-col items-center justify-center h-[60svh]">
-                    <video
-                      src="/Loader.webm"
-                      className="mx-auto w-16 h-16"
-                      autoPlay
-                      loop
-                      muted
-                    />
+                <div
+                  className="flex flex-col gap-4 bg-white/80 backdrop-blur-sm border border-pink-100 rounded-2xl p-4 md:p-6 animate-pulse"
+                  aria-label="Loading cycle insights"
+                >
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    {[0, 1, 2].map((i) => (
+                      <div
+                        key={i}
+                        className="h-32 rounded-2xl border border-pink-100 bg-pink-50/50 p-4 flex flex-col justify-between"
+                      >
+                        <div className="h-4 w-28 rounded bg-pink-200/60" />
+                        <div className="h-8 w-16 rounded-lg bg-primary/15" />
+                        <div className="h-3 w-36 rounded bg-pink-100/70" />
+                      </div>
+                    ))}
                   </div>
+                  <div className="h-16 rounded-xl border border-pink-100 bg-pink-50/40" />
+                  <div className="h-60 rounded-2xl border border-pink-100 bg-pink-50/40" />
                 </div>
               ) : periods.length === 0 && dailyFlows.length === 0 ? (
                 <div className="flex flex-col bg-white/80 backdrop-blur-sm border border-pink-100 rounded-2xl p-4 md:p-6">

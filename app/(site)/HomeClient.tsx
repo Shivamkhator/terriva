@@ -3,7 +3,13 @@
 import React, { useEffect, useRef } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { motion, useScroll, useTransform, MotionValue } from "framer-motion";
+import {
+  motion,
+  useScroll,
+  useSpring,
+  useTransform,
+  MotionValue,
+} from "framer-motion";
 import { ArrowDown, Activity, Calendar, Brain, Shield } from "lucide-react";
 import { AuroraText } from "@/components/ui/aurora-text";
 import { useSession } from "next-auth/react";
@@ -15,7 +21,6 @@ import {
   PreviewCardTrigger,
 } from "@/components/animate-ui/components/base/preview-card";
 import type { SerializedCycleInsight, SerializedPeriod } from "@/lib/userData";
-import { HOME_FAQS } from "@/lib/seo";
 import {
   fetchAllUserDataInParallel,
   getCachedCycleData,
@@ -226,7 +231,6 @@ export default function HomeClient({
         periods={periods}
       />
       <ScrollCarouselSection />
-      <OverviewAndFaqSection />
       <FooterSection />
     </div>
   );
@@ -306,7 +310,7 @@ function HeroSection({
   return (
     <section className="relative z-10 h-screen w-full flex flex-col justify-between p-4 border-b border-primary/10">
       <nav className="flex flex-col md:flex-row justify-between items-start uppercase tracking-widest text-sm md:text-md font-bold text-gray-primary/80">
-        <div>Terriva by SkyBee</div>
+        <div>Terriva</div>
         <div className="text-xs md:text-sm tracking-[0.3em] text-black italic">
           {session && periods.length > 0
             ? `Last period • ${formatDate(getLastPeriod(periods)?.startDate)}`
@@ -439,26 +443,51 @@ function SidebarUI({
   return (
     <div className="absolute inset-0 pointer-events-none px-6 md:px-12 flex justify-between items-center z-30">
       <div className="h-full flex flex-col justify-center">
-        <div className="overflow-hidden h-16rem flex items-end">
-          <FeatureCounter activeIndex={activeIndex} />
+        <div className="overflow-hidden h-[12rem] flex items-start">
+          <FeatureCounter activeIndex={activeIndex} totalSlides={totalSlides} />
         </div>
       </div>
     </div>
   );
 }
 
-function FeatureCounter({ activeIndex }: { activeIndex: MotionValue<number> }) {
-  const [current, setCurrent] = React.useState(0);
-  React.useEffect(
-    () => activeIndex.on("change", (v) => setCurrent(v)),
-    [activeIndex],
+function FeatureCounter({
+  activeIndex,
+  totalSlides,
+}: {
+  activeIndex: MotionValue<number>;
+  totalSlides: number;
+}) {
+  const smoothIndex = useSpring(activeIndex, {
+    stiffness: 220,
+    damping: 28,
+    mass: 0.6,
+  });
+  const y = useTransform(
+    smoothIndex,
+    [0, Math.max(1, totalSlides - 1)],
+    ["0%", `-${((totalSlides - 1) / totalSlides) * 100}%`],
   );
 
   return (
-    <div className="flex items-baseline mix-blend-multiply opacity-20 md:opacity-100">
+    <div className="flex items-baseline mix-blend-multiply opacity-20 md:opacity-100 h-[12rem] overflow-hidden">
       <span className="text-[12rem] leading-none font-bold text-primary tabular-nums tracking-tighter">
-        0{current + 1}
+        0
       </span>
+      <motion.div
+        style={{ y }}
+        className="flex flex-col will-change-transform"
+        aria-hidden="true"
+      >
+        {Array.from({ length: totalSlides }, (_, idx) => (
+          <span
+            key={idx}
+            className="text-[12rem] leading-none font-bold text-primary tabular-nums tracking-tighter h-[12rem] flex items-center"
+          >
+            {idx + 1}
+          </span>
+        ))}
+      </motion.div>
     </div>
   );
 }
@@ -523,51 +552,6 @@ function CarouselSlide({
   );
 }
 
-function OverviewAndFaqSection() {
-  return (
-    <section
-      aria-labelledby="terriva-faq-heading"
-      className="relative z-20 border-t border-primary/15 bg-background px-6 py-20 md:px-12 lg:px-24"
-    >
-      <div className="mx-auto max-w-5xl space-y-12">
-        <div className="space-y-4">
-          <p className="text-xs font-bold uppercase tracking-[0.25em] text-primary/70">
-            Privacy-First Menstrual Health
-          </p>
-          <h2
-            id="terriva-faq-heading"
-            className="text-3xl font-bold tracking-tight text-primary md:text-5xl"
-          >
-            Built for clarity, encrypted for peace of mind
-          </h2>
-          <p className="max-w-3xl text-base leading-relaxed text-gray-primary md:text-lg">
-            Terriva helps you track periods and daily flow, estimate upcoming
-            cycles and fertility windows, and ask cycle questions with Your
-            Assistant—while keeping personal profile fields encrypted with
-            AES-256-GCM and optionally protected behind a WebAuthn Passkey Lock.
-          </p>
-        </div>
-
-        <div className="grid gap-4 md:grid-cols-2">
-          {HOME_FAQS.map((item) => (
-            <article
-              key={item.question}
-              className="rounded-2xl border border-primary/15 bg-card/80 p-6 shadow-xs"
-            >
-              <h3 className="text-lg font-bold text-primary">
-                {item.question}
-              </h3>
-              <p className="mt-2 text-sm leading-relaxed text-gray-primary">
-                {item.answer}
-              </p>
-            </article>
-          ))}
-        </div>
-      </div>
-    </section>
-  );
-}
-
 function FooterSection() {
   const { data: session } = useSession();
   return (
@@ -590,14 +574,14 @@ function FooterSection() {
               className="w-12 h-12 rounded-full overflow-hidden border"
               width={48}
               height={48}
-              src="/SkyBee.svg"
-              alt="SkyBee"
+              src="/Terriva.svg"
+              alt="Terriva by Vamzeno logo"
             />
             <div className="flex flex-col gap-2">
               <div>
                 <div className="font-bold">Terriva</div>
                 <div className="text-xs text-muted-foreground">
-                  A SkyBee&apos;s Creation
+                  A Vamzeno Creation
                 </div>
               </div>
               <div className="text-sm text-gray-700">
@@ -605,7 +589,7 @@ function FooterSection() {
               </div>
               <div className="flex">
                 <Link
-                  href="mailto:skybee.hq@gmail.com"
+                  href="mailto:its.vamzeno@gmail.com"
                   className="px-4 py-2 bg-primary text-white rounded-full text-sm hover:scale-105 transition-transform"
                 >
                   Mail Us
@@ -617,19 +601,29 @@ function FooterSection() {
       </PreviewCard>
       <div className="flex gap-4 lg:flex-row flex-col items-center">
         <Link
-          href={session ? "/insights?tab=clarity" : "/login"}
+          href={session ? "/profile" : "/login"}
           className="py-4 w-[32vw] lg:w-[12vw] 
              border border-white/20 text-white font-bold rounded-full hover:bg-white/10 
              md:text-lg"
         >
-          {session ? "Get Clarity" : "Unlock Clarity"}
+          Your Profile
         </Link>
 
-        <Link href="https://instagram.com/weareskybee" className="heart-btn">
+        <Link href="mailto:its.vamzeno@gmail.com" className="heart-btn">
           <span aria-hidden="true"></span>
-          <span className="text-sm w-[24vw] lg:w-[8vw] my-2">Follow Us</span>
+          <span className="text-sm w-[24vw] lg:w-[8vw] my-2">Contact Us</span>
         </Link>
-        <div className="text-white"></div>
+      </div>
+      <div className="mt-8 flex flex-wrap items-center justify-center gap-6 text-xs text-white/75">
+        <Link href="/faq" className="hover:text-white underline underline-offset-4">
+          FAQ
+        </Link>
+        <Link href="/privacy" className="hover:text-white underline underline-offset-4">
+          Privacy Policy
+        </Link>
+        <Link href="/terms" className="hover:text-white underline underline-offset-4">
+          Terms &amp; Conditions
+        </Link>
       </div>
     </section>
   );

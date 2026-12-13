@@ -224,7 +224,7 @@ body {
   }
 }
 
-section.bg-primary a[href*="instagram.com/weareskybee"] {
+section.bg-primary a.heart-btn {
   all: unset;
   display: inline-block;
   cursor: pointer;
@@ -238,7 +238,7 @@ section.bg-primary a[href*="instagram.com/weareskybee"] {
   overflow: visible;
 }
 
-section.bg-primary a[href*="instagram.com/weareskybee"]::before {
+section.bg-primary a.heart-btn::before {
   content: "";
   display: block;
   position: absolute;
@@ -254,7 +254,7 @@ section.bg-primary a[href*="instagram.com/weareskybee"]::before {
   pointer-events: none;
 }
 
-section.bg-primary a[href*="instagram.com/weareskybee"] > span:nth-child(1) {
+section.bg-primary a.heart-btn > span:nth-child(1) {
   position: absolute;
   inset: 0;
   z-index: 1;
@@ -263,10 +263,10 @@ section.bg-primary a[href*="instagram.com/weareskybee"] > span:nth-child(1) {
 }
 
 section.bg-primary
-  a[href*="instagram.com/weareskybee"]
+  a.heart-btn
   > span:nth-child(1)::before,
 section.bg-primary
-  a[href*="instagram.com/weareskybee"]
+  a.heart-btn
   > span:nth-child(1)::after {
   content: "";
   display: block;
@@ -285,7 +285,7 @@ section.bg-primary
 }
 
 /* Update the hover state */
-section.bg-primary a[href*="instagram.com/weareskybee"]:hover {
+section.bg-primary a.heart-btn:hover {
   --icon-scale: 1;
   --icon-rotation: 15deg;
   --icon-opacity: 1;
@@ -295,7 +295,7 @@ section.bg-primary a[href*="instagram.com/weareskybee"]:hover {
 
 /* left-top heart */
 section.bg-primary
-  a[href*="instagram.com/weareskybee"]
+  a.heart-btn
   > span:nth-child(1)::before {
   top: -0.8em;
   left: -0.4em;
@@ -307,7 +307,7 @@ section.bg-primary
 
 /* right-bottom, blurred heart */
 section.bg-primary
-  a[href*="instagram.com/weareskybee"]
+  a.heart-btn
   > span:nth-child(1)::after {
   top: 1em;
   left: 0.6em;
@@ -318,7 +318,7 @@ section.bg-primary
   z-index: 0;
 }
 
-section.bg-primary a[href*="instagram.com/weareskybee"] > span:nth-child(2) {
+section.bg-primary a.heart-btn > span:nth-child(2) {
   position: relative;
   z-index: 2;
   display: inline-block;
@@ -327,7 +327,7 @@ section.bg-primary a[href*="instagram.com/weareskybee"] > span:nth-child(2) {
   transition: transform 0.2s ease;
 }
 
-section.bg-primary a[href*="instagram.com/weareskybee"]:hover::before {
+section.bg-primary a.heart-btn:hover::before {
   transform: scale(1.05);
   background: linear-gradient(
     to bottom right,
@@ -338,26 +338,26 @@ section.bg-primary a[href*="instagram.com/weareskybee"]:hover::before {
 }
 
 section.bg-primary
-  a[href*="instagram.com/weareskybee"]:hover
+  a.heart-btn:hover
   > span:nth-child(1)::before,
 section.bg-primary
-  a[href*="instagram.com/weareskybee"]:hover
+  a.heart-btn:hover
   > span:nth-child(1)::after {
   opacity: 1;
   transform: scale(1);
 }
 
-section.bg-primary a[href*="instagram.com/weareskybee"]:active {
+section.bg-primary a.heart-btn:active {
   transform: scale(0.99);
 }
 
-section.bg-primary a[href*="instagram.com/weareskybee"]:active::before {
+section.bg-primary a.heart-btn:active::before {
   transform: scale(0.95);
   box-shadow: 0 2px 12px rgba(120, 60, 160, 0.35);
 }
 
 @media (min-width: 768px) {
-  section.bg-primary a[href*="instagram.com/weareskybee"] {
+  section.bg-primary a.heart-btn {
     font-size: 1.05rem;
     padding: 0.75rem 1.6rem;
   }

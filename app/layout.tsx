@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Toaster } from "sonner";
 import Providers from "@/components/Providers";
 import GoogleAnalytics from "@/components/GoogleAnalytics";
+import CookieConsent from "@/components/CookieConsent";
 import "./globals.css";
 import { Noto_Serif } from "next/font/google";
 import InstallPrompt from "@/components/InstallPrompt";
@@ -32,9 +33,9 @@ export const metadata: Metadata = {
   description: SITE_DESCRIPTION,
   applicationName: SITE_NAME,
   keywords: SITE_KEYWORDS,
-  authors: [{ name: "SkyBee", url: SITE_URL }],
-  creator: "SkyBee",
-  publisher: "SkyBee",
+  authors: [{ name: "Vamzeno", url: SITE_URL }],
+  creator: "Vamzeno",
+  publisher: "Vamzeno",
   category: "Health & Fitness",
   alternates: {
     canonical: "/",
@@ -103,7 +104,7 @@ const appSchema = {
   operatingSystem: "Any",
   creator: {
     "@type": "Organization",
-    name: "SkyBee",
+    name: "Vamzeno",
   },
   offers: {
     "@type": "Offer",
@@ -141,6 +142,7 @@ export default async function RootLayout({
           dangerouslySetInnerHTML={{ __html: JSON.stringify(appSchema) }}
         />
         <GoogleAnalytics />
+        <CookieConsent />
         <InstallPrompt />
         <Providers initialSession={session} attribute="class" defaultTheme="light">
           {children}

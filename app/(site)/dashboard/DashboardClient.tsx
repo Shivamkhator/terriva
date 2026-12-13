@@ -1,6 +1,7 @@
 "use client";
 import React, { useState, useEffect, useMemo } from "react";
 import dynamic from "next/dynamic";
+import { triggerFeedback } from "@/lib/feedback";
 import {
   Tabs,
   TabsContent,
@@ -628,6 +629,7 @@ export default function DashboardClient({
             return next;
           });
           toast.success(isAuto ? "Flow auto-saved" : "Flow saved successfully");
+        triggerFeedback("success");
         } else {
           const errData = await response.json().catch(() => null);
           toast.error(errData?.error || "Failed to save flow");
@@ -770,6 +772,7 @@ export default function DashboardClient({
           });
         }
         toast.success("Period deleted");
+        triggerFeedback("delete");
         if (userId) {
           void fetchAllUserDataInParallel(userId, {
             includePeriods: false,
@@ -824,6 +827,7 @@ export default function DashboardClient({
         });
         setSelectedDate(null);
         toast.success("Flow data deleted");
+        triggerFeedback("delete");
       } else {
         const errData = await response.json().catch(() => null);
         toast.error(errData?.error || "Failed to delete flow");
@@ -1458,17 +1462,22 @@ export default function DashboardClient({
             </CardHeader>
             <CardContent>
               {loadingPeriods ? (
-                <div className="flex items-center justify-center py-8">
-                  <video
-                    src="/Loader.webm"
-                    className="mx-auto w-12 h-12"
-                    autoPlay
-                    loop
-                    muted
-                  />
+                <div className="space-y-3 animate-pulse py-2" aria-label="Loading past periods">
+                  {[0, 1, 2].map((i) => (
+                    <div
+                      key={i}
+                      className="flex justify-between items-center p-4 rounded-xl border-2 border-pink-100 bg-pink-50/50"
+                    >
+                      <div className="space-y-2">
+                        <div className="h-4 w-44 rounded bg-pink-200/60" />
+                        <div className="h-3 w-24 rounded bg-pink-100/80" />
+                      </div>
+                      <div className="h-8 w-8 rounded-lg bg-pink-100/80" />
+                    </div>
+                  ))}
                 </div>
               ) : (
-                <div className="space-y-3">
+                <div className="space-y-3 animate-in fade-in duration-300">
                   {sortedPeriods.map((period) => {
                     const start = new Date(period.startDate);
                     const end = period.endDate

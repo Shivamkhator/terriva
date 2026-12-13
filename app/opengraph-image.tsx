@@ -1,6 +1,7 @@
 import { ImageResponse } from "next/og";
+import { SITE_URL } from "@/lib/seo";
 
-export const alt = "Terriva — Privacy-First Period & Cycle Tracker";
+export const alt = "Terriva by Vamzeno — Privacy-First Period & Cycle Tracker";
 export const size = {
   width: 1200,
   height: 630,
@@ -8,6 +9,8 @@ export const size = {
 export const contentType = "image/png";
 
 export default function OpenGraphImage() {
+  const displayHost = SITE_URL.replace(/^https?:\/\//i, "");
+
   return new ImageResponse(
     (
       <div
@@ -17,12 +20,15 @@ export default function OpenGraphImage() {
           display: "flex",
           flexDirection: "column",
           justifyContent: "space-between",
-          padding: "64px 72px",
-          background: "linear-gradient(135deg, #f3e4e4 0%, #f7ebeb 60%, #e9d9f6 100%)",
-          color: "#2f4f4f",
-          fontFamily: "serif",
+          padding: "56px 68px",
+          background:
+            "radial-gradient(circle at 88% 18%, rgba(236, 72, 153, 0.22) 0%, transparent 45%), linear-gradient(135deg, #f8eeee 0%, #f3e4e4 52%, #e6d8f5 100%)",
+          color: "#052b33",
+          fontFamily: "Georgia, serif",
+          position: "relative",
         }}
       >
+        {/* Top bar */}
         <div
           style={{
             display: "flex",
@@ -31,74 +37,167 @@ export default function OpenGraphImage() {
             width: "100%",
           }}
         >
-          <div
-            style={{
-              fontSize: 22,
-              letterSpacing: "0.22em",
-              textTransform: "uppercase",
-              fontWeight: 700,
-              color: "#2f4f4f",
-            }}
-          >
-            TERRIVA BY SKYBEE
+          <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
+            <div
+              style={{
+                width: 48,
+                height: 48,
+                borderRadius: 14,
+                backgroundColor: "#052b33",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                color: "#ffffff",
+                fontSize: 26,
+                fontWeight: 700,
+              }}
+            >
+              T
+            </div>
+            <div
+              style={{
+                fontSize: 20,
+                letterSpacing: "0.24em",
+                textTransform: "uppercase",
+                fontWeight: 700,
+                color: "#052b33",
+              }}
+            >
+              TERRIVA BY VAMZENO
+            </div>
           </div>
+
           <div
             style={{
-              padding: "10px 20px",
+              display: "flex",
+              alignItems: "center",
+              gap: 10,
+              padding: "10px 22px",
               borderRadius: 9999,
-              backgroundColor: "#2f4f4f",
+              backgroundColor: "#052b33",
               color: "#ffffff",
-              fontSize: 18,
+              fontSize: 17,
               fontWeight: 600,
+              fontFamily: "sans-serif",
             }}
           >
-            Privacy-First PWA
+            <span>AES-256 Encrypted</span>
+            <span style={{ opacity: 0.6 }}>•</span>
+            <span>Passkey Lock</span>
           </div>
         </div>
 
-        <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
-          <div
-            style={{
-              fontSize: 84,
-              lineHeight: 0.95,
-              fontWeight: 700,
-              letterSpacing: "-0.04em",
-              color: "#2f4f4f",
-            }}
-          >
-            Clarity Every Month
-          </div>
-          <div
-            style={{
-              fontSize: 30,
-              lineHeight: 1.35,
-              color: "#5a5a5a",
-              maxWidth: 920,
-            }}
-          >
-            Track periods and daily flow, predict cycles &amp; fertility windows,
-            and keep your health insights encrypted with passkey lock.
-          </div>
-        </div>
-
+        {/* Center Hero + Visual Cycle Card */}
         <div
           style={{
             display: "flex",
-            gap: 16,
+            justifyContent: "space-between",
             alignItems: "center",
-            borderTop: "2px solid rgba(47, 79, 79, 0.2)",
-            paddingTop: 28,
-            fontSize: 22,
-            color: "#2f4f4f",
+            gap: 40,
           }}
         >
-          <span>Cycle Predictions</span>
-          <span>•</span>
-          <span>Fertility Timeline</span>
-          <span>•</span>
-          <span>Encrypted AI Assistant</span>
-          <span>•</span>
-          <span>terriva.vercel.app</span>
+          <div
+            style={{
+              display: "flex",
+              flexDirection: "column",
+              gap: 18,
+              maxWidth: 700,
+            }}
+          >
+            <div
+              style={{
+                fontSize: 82,
+                lineHeight: 0.94,
+                fontWeight: 700,
+                letterSpacing: "-0.04em",
+                color: "#052b33",
+              }}
+            >
+              Clarity Every Month
+            </div>
+            <div
+              style={{
+                fontSize: 28,
+                lineHeight: 1.38,
+                color: "#3f5357",
+                fontFamily: "sans-serif",
+              }}
+            >
+              Privacy-first period &amp; cycle tracker. Log daily flow, predict
+              fertility windows, and chat with your encrypted AI assistant.
+            </div>
+          </div>
+
+          {/* Decorative Cycle Ring Motif */}
+          <div
+            style={{
+              width: 240,
+              height: 240,
+              borderRadius: 9999,
+              background: "rgba(255, 255, 255, 0.72)",
+              border: "3px solid rgba(5, 43, 51, 0.14)",
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "center",
+              justifyContent: "center",
+              boxShadow: "0 20px 50px rgba(5, 43, 51, 0.12)",
+            }}
+          >
+            <div
+              style={{
+                fontSize: 15,
+                textTransform: "uppercase",
+                letterSpacing: "0.18em",
+                color: "#db2777",
+                fontFamily: "sans-serif",
+                fontWeight: 700,
+              }}
+            >
+              Cycle Clarity
+            </div>
+            <div
+              style={{
+                fontSize: 64,
+                fontWeight: 700,
+                color: "#052b33",
+                lineHeight: 1.1,
+              }}
+            >
+              28d
+            </div>
+            <div
+              style={{
+                fontSize: 16,
+                color: "#526569",
+                fontFamily: "sans-serif",
+              }}
+            >
+              Your Insights, Only Yours
+            </div>
+          </div>
+        </div>
+
+        {/* Footer */}
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            borderTop: "2px solid rgba(5, 43, 51, 0.15)",
+            paddingTop: 24,
+            fontSize: 20,
+            color: "#052b33",
+            fontFamily: "sans-serif",
+          }}
+        >
+          <div style={{ display: "flex", gap: 16, alignItems: "center" }}>
+            <span>Cycle Predictions</span>
+            <span style={{ opacity: 0.4 }}>•</span>
+            <span>Fertility Timeline</span>
+            <span style={{ opacity: 0.4 }}>•</span>
+            <span>AI Cycle Assistant</span>
+          </div>
+          <span style={{ fontWeight: 700 }}>{displayHost}</span>
         </div>
       </div>
     ),

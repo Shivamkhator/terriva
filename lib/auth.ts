@@ -17,19 +17,19 @@ export const authOptions: NextAuthOptions = {
     EmailProvider({
       maxAge: 10 * 60, // 10 minutes
       server: {
-        host: process.env.EMAIL_SERVER_HOST,
-        port: Number(process.env.EMAIL_SERVER_PORT),
+        host: process.env.EMAIL_SERVER_HOST || "smtp.gmail.com",
+        port: Number(process.env.EMAIL_SERVER_PORT || 587),
 
         auth: {
           user: process.env.EMAIL_SERVER_USER,
           pass: process.env.EMAIL_SERVER_PASS,
         },
-        secure: false,
+        secure: Number(process.env.EMAIL_SERVER_PORT || 587) === 465,
         tls: {
           rejectUnauthorized: true,
         },
       },
-      from: process.env.EMAIL_FROM,
+      from: process.env.EMAIL_FROM || process.env.EMAIL_SERVER_USER,
 
       async sendVerificationRequest({ identifier, url, provider }) {
         const emailCheck = validateEmailAddress(identifier);
@@ -79,7 +79,7 @@ export const authOptions: NextAuthOptions = {
         <div class="header">
           <div class="brand">
             <div>
-              <div class="brand-name">${appName} by SkyBee</div>
+              <div class="brand-name">${appName} by Vamzeno</div>
               <div class="tagline">Your Insights, Only Yours</div>
             </div>
           </div>
@@ -110,9 +110,9 @@ export const authOptions: NextAuthOptions = {
         <div class="footer">
           <div>Automatically sent by Team ${appName}</div>
           <div style="margin-top:8px;">
-            <a href="https://www.instagram.com/weareskybee/" target="_blank">Follow us @weareskybee</a>
+            <a href="mailto:its.vamzeno@gmail.com">Contact Us · its.vamzeno@gmail.com</a>
           </div>
-          <div style="margin-top:8px;" class="muted">© ${new Date().getFullYear()} ${appName}, A SkyBee Product</div>
+          <div style="margin-top:8px;" class="muted">© ${new Date().getFullYear()} ${appName}, A Vamzeno Product</div>
         </div>
       </div>
     </div>

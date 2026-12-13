@@ -281,7 +281,7 @@ export default function Navbar() {
                 setPendingNav({ from: pathname, target: "/" });
               }}
             >
-              <Image src="/Terriva.png" alt="Home" width={36} height={36} />
+              <Image src="/Terriva.png" alt="Terriva logo — Home" width={36} height={36} />
             </Link>
 
             {desktopItems.length > 0 && (

@@ -12,6 +12,9 @@ interface NavigatorWithStandalone extends Navigator {
   standalone?: boolean;
 }
 
+const INSTALL_DISMISSED_KEY = "terriva_install_dismissed_at";
+const INSTALL_COOLDOWN_MS = 24 * 60 * 60 * 1000; // 24 hours
+
 const emptySubscribe = () => () => {};
 
 function getIsIOS(): boolean {
@@ -27,10 +30,25 @@ function getIsStandalone(): boolean {
   );
 }
 
+function isWithinDismissCooldown(): boolean {
+  if (typeof window === "undefined") return true;
+  try {
+    const raw = localStorage.getItem(INSTALL_DISMISSED_KEY);
+    if (!raw) return false;
+    const ts = Number(raw);
+    if (!Number.isFinite(ts)) return false;
+    return Date.now() - ts < INSTALL_COOLDOWN_MS;
+  } catch {
+    return false;
+  }
+}
+
 export default function InstallPrompt() {
   const [deferredPrompt, setDeferredPrompt] =
     useState<BeforeInstallPromptEvent | null>(null);
-  const [dismissed, setDismissed] = useState(false);
+  const [dismissed, setDismissed] = useState<boolean>(() =>
+    isWithinDismissCooldown(),
+  );
 
   const isIOS = useSyncExternalStore(emptySubscribe, getIsIOS, () => false);
   const isInstalled = useSyncExternalStore(
@@ -38,6 +56,15 @@ export default function InstallPrompt() {
     getIsStandalone,
     () => true,
   );
+
+  const handleDismiss = () => {
+    setDismissed(true);
+    try {
+      localStorage.setItem(INSTALL_DISMISSED_KEY, String(Date.now()));
+    } catch {
+      // Ignore storage errors
+    }
+  };
 
   useEffect(() => {
     const handler = (e: Event) => {
@@ -80,7 +107,7 @@ export default function InstallPrompt() {
               size="sm"
               variant="ghost"
               className="text-background hover:bg-white/10"
-              onClick={() => setDismissed(true)}
+              onClick={handleDismiss}
             >
               Dismiss
             </Button>
@@ -98,7 +125,7 @@ export default function InstallPrompt() {
       role="dialog"
       aria-labelledby="install-title"
     >
-      <div className="flex flex-col items-center">
+      <div className="flex flex-col items-center gap-2">
         <p id="install-title" className="font-semibold">
           Install Terriva on Home Screen
         </p>
@@ -107,6 +134,14 @@ export default function InstallPrompt() {
           <br />
           <span className="font-semibold text-sm">Add to Home Screen</span>
         </p>
+        <Button
+          size="sm"
+          variant="ghost"
+          className="text-background hover:bg-white/10"
+          onClick={handleDismiss}
+        >
+          Dismiss
+        </Button>
       </div>
     </div>
   );

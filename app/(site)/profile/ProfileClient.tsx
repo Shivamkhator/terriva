@@ -29,6 +29,7 @@ import {
   Unlock,
   User as UserIcon,
 } from "lucide-react";
+import { triggerFeedback } from "@/lib/feedback";
 import { clearLockState } from "@/lib/passkeyLock";
 import {
   fetchAllUserDataInParallel,
@@ -149,7 +150,33 @@ export default function ProfileClient({
     initialPreferences?.defaultPeriodLength ?? 5,
   );
   const [savingCycleDefaults, setSavingCycleDefaults] = useState(false);
-  const [deletingData, setDeletingData] = useState(false);
+  const [deletingAccount, setDeletingAccount] = useState(false);
+
+  const handleDeleteAccount = async () => {
+    setDeletingAccount(true);
+    try {
+      const res = await fetch("/api/user/account", { method: "DELETE" });
+      if (res.status === 401) {
+        redirectToLoginOnExpiredSession(router);
+        return;
+      }
+      if (!res.ok) {
+        toast.error("Failed to delete account");
+        return;
+      }
+      triggerFeedback("delete");
+      clearLockState({ clearCaches: true });
+      if (typeof window !== "undefined") {
+        sessionStorage.removeItem("terriva_home_redirect_done");
+      }
+      toast.success("Account permanently deleted");
+      await signOut({ callbackUrl: "/login" });
+    } catch {
+      toast.error("Something went wrong deleting account");
+    } finally {
+      setDeletingAccount(false);
+    }
+  };
   const [insights, setInsights] = useState<SerializedCycleInsight>(
     initialInsights ?? null,
   );
@@ -409,46 +436,6 @@ export default function ProfileClient({
     setPeriodLength(5);
   };
 
-  const handleDeleteData = async () => {
-    setDeletingData(true);
-    try {
-      const res = await fetch("/api/user/data", { method: "DELETE" });
-      if (res.status === 401) {
-        redirectToLoginOnExpiredSession(router);
-        return;
-      }
-      if (!res.ok) {
-        const err = await res.json().catch(() => null);
-        toast.error(err?.error || "Failed to delete cycle data");
-        return;
-      }
-
-      if (typeof window !== "undefined") {
-        for (let i = localStorage.length - 1; i >= 0; i--) {
-          const key = localStorage.key(i);
-          if (key?.startsWith("daily-suggestion-")) {
-            localStorage.removeItem(key);
-          }
-        }
-      }
-
-      setInsights(null);
-      setLoggedFlowCount(0);
-      if (user?.id) {
-        setCachedCycleData(user.id, {
-          periods: [],
-          flows: [],
-          insights: null,
-        });
-      }
-      toast.success("All cycle data deleted");
-    } catch {
-      toast.error("Something went wrong deleting data");
-    } finally {
-      setDeletingData(false);
-    }
-  };
-
   const handleLogout = () => {
     clearLockState({ clearCaches: true });
     if (typeof window !== "undefined") {
@@ -579,10 +566,10 @@ export default function ProfileClient({
                   </HoldButton>
 
                   <HoldButton
-                    doneLabel="All data deleted"
+                    doneLabel="Account deleted"
                     icon={<Trash2 className="h-4 w-4" />}
                     doneIcon={<Trash2 className="h-4 w-4" />}
-                    backgroundColor="#18181b"
+                    backgroundColor="#3f3f46"
                     fillColor="#000000"
                     textColor="#f4f4f5"
                     fillTextColor="#ffffff"
@@ -596,10 +583,12 @@ export default function ProfileClient({
                     waveAmplitude={6}
                     glow
                     resetAfter={2500}
-                    disabled={deletingData}
-                    onHold={handleDeleteData}
+                    disabled={deletingAccount}
+                    onHold={handleDeleteAccount}
                     onTap={() =>
-                      toast.info("Hold for 4s to delete all cycle data")
+                      toast.info(
+                        "Hold for 4s to permanently delete your account",
+                      )
                     }
                     className="w-full"
                     style={{
@@ -607,7 +596,9 @@ export default function ProfileClient({
                         "inset 0 0 0 1px rgba(255, 255, 255, 0.12)",
                     }}
                   >
-                    {deletingData ? "Deleting data..." : "Hold to delete data"}
+                    {deletingAccount
+                      ? "Deleting account..."
+                      : "Hold to delete account"}
                   </HoldButton>
                 </div>
               </div>

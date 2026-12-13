@@ -1,10 +1,39 @@
+"use client";
+
+import React, { useEffect, useState } from "react";
 import Script from "next/script";
+import {
+  COOKIE_CONSENT_EVENT,
+  readCookieConsent,
+  type CookieConsentState,
+} from "@/components/CookieConsent";
 
 const DEFAULT_GTM_ID = "GTM-TX2TBZZD";
 
 export default function GoogleAnalytics() {
   const gtmId = process.env.NEXT_PUBLIC_GTM_ID?.trim() || DEFAULT_GTM_ID;
   const gaId = process.env.NEXT_PUBLIC_GA_ID?.trim();
+  const [analyticsAllowed, setAnalyticsAllowed] = useState(false);
+
+  useEffect(() => {
+    const sync = (state: CookieConsentState | null) => {
+      setAnalyticsAllowed(Boolean(state?.analytics));
+    };
+
+    sync(readCookieConsent());
+
+    const onConsentChange = (e: Event) => {
+      const detail = (e as CustomEvent<CookieConsentState>).detail;
+      sync(detail ?? readCookieConsent());
+    };
+
+    window.addEventListener(COOKIE_CONSENT_EVENT, onConsentChange);
+    return () => {
+      window.removeEventListener(COOKIE_CONSENT_EVENT, onConsentChange);
+    };
+  }, []);
+
+  if (!analyticsAllowed) return null;
 
   return (
     <>
@@ -23,15 +52,6 @@ export default function GoogleAnalytics() {
               gtag('js', new Date());
             `}
           </Script>
-          <noscript>
-            <iframe
-              src={`https://www.googletagmanager.com/ns.html?id=${encodeURIComponent(gtmId)}`}
-              height="0"
-              width="0"
-              style={{ display: "none", visibility: "hidden" }}
-              title="Google Tag Manager"
-            />
-          </noscript>
         </>
       )}
 

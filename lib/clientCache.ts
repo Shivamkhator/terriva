@@ -248,82 +248,56 @@ export async function fetchAllUserDataInParallel(
   }
 
   const task = (async (): Promise<ParallelUserDataResult> => {
-    const [periodsRes, flowsRes, insightsRes, prefsRes, passkeyRes] =
-      await Promise.all([
-        includePeriods
-          ? fetch("/api/periods", { cache: "no-store" }).catch(() => null)
-          : Promise.resolve(null),
-        includeFlows
-          ? fetch("/api/flows", { cache: "no-store" }).catch(() => null)
-          : Promise.resolve(null),
-        includeInsights
-          ? fetch("/api/insights", { cache: "no-store" }).catch(() => null)
-          : Promise.resolve(null),
-        includePreferences
-          ? fetch("/api/user/me", { cache: "no-store" }).catch(() => null)
-          : Promise.resolve(null),
-        includePasskeyCheck
-          ? fetch("/api/passkey/check", { cache: "no-store" }).catch(() => null)
-          : Promise.resolve(null),
-      ]);
+    const query = new URLSearchParams({
+      periods: includePeriods ? "1" : "0",
+      flows: includeFlows ? "1" : "0",
+      insights: includeInsights ? "1" : "0",
+      preferences: includePreferences ? "1" : "0",
+      counts: includePasskeyCheck ? "1" : "0",
+    });
 
-    const responses = [periodsRes, flowsRes, insightsRes, prefsRes, passkeyRes];
-    if (responses.some((res) => res?.status === 401)) {
+    const bundleRes = await fetch(`/api/user/bundle?${query.toString()}`, {
+      cache: "no-store",
+    }).catch(() => null);
+
+    if (bundleRes?.status === 401) {
       clearAllClientCaches();
       return { unauthorized: true };
     }
 
+    if (!bundleRes?.ok) {
+      return {};
+    }
+
+    const data = (await bundleRes
+      .json()
+      .catch(() => null)) as ParallelUserDataResult | null;
+    if (!data) return {};
+
     const result: ParallelUserDataResult = {};
 
-    const [periods, flows, insights, preferences, passkeyInfo] =
-      await Promise.all([
-        periodsRes?.ok
-          ? (periodsRes.json().catch(() => undefined) as Promise<
-              SerializedPeriod[] | undefined
-            >)
-          : Promise.resolve(undefined),
-        flowsRes?.ok
-          ? (flowsRes.json().catch(() => undefined) as Promise<
-              SerializedFlow[] | undefined
-            >)
-          : Promise.resolve(undefined),
-        insightsRes?.ok
-          ? (insightsRes.json().catch(() => undefined) as Promise<
-              SerializedCycleInsight | undefined
-            >)
-          : Promise.resolve(undefined),
-        prefsRes?.ok
-          ? (prefsRes.json().catch(() => undefined) as Promise<
-              UserPreferences | undefined
-            >)
-          : Promise.resolve(undefined),
-        passkeyRes?.ok
-          ? (passkeyRes.json().catch(() => undefined) as Promise<
-              { hasPasskeys: boolean; count: number } | undefined
-            >)
-          : Promise.resolve(undefined),
-      ]);
-
-    if (periods !== undefined) result.periods = periods;
-    if (flows !== undefined) result.flows = flows;
-    if (insights !== undefined) result.insights = insights;
-    if (preferences !== undefined) result.preferences = preferences;
-    if (passkeyInfo !== undefined) {
-      result.passkeyInfo = passkeyInfo;
-      setCachedPasskeyInfo(userId, passkeyInfo);
+    if (data.periods !== undefined) result.periods = data.periods;
+    if (data.flows !== undefined) result.flows = data.flows;
+    if (data.insights !== undefined) result.insights = data.insights;
+    if (data.preferences !== undefined) result.preferences = data.preferences;
+    if (data.passkeyInfo !== undefined) {
+      result.passkeyInfo = data.passkeyInfo;
+      setCachedPasskeyInfo(userId, data.passkeyInfo);
     }
 
     if (
-      periods !== undefined ||
-      flows !== undefined ||
-      insights !== undefined ||
-      preferences !== undefined
+      data.periods !== undefined ||
+      data.flows !== undefined ||
+      data.insights !== undefined ||
+      data.preferences !== undefined
     ) {
       setCachedCycleData(userId, {
-        ...(periods !== undefined ? { periods } : {}),
-        ...(flows !== undefined ? { flows } : {}),
-        ...(insights !== undefined ? { insights } : {}),
-        ...(preferences !== undefined ? { preferences } : {}),
+        ...(data.periods !== undefined ? { periods: data.periods } : {}),
+        ...(data.flows !== undefined ? { flows: data.flows } : {}),
+        ...(data.insights !== undefined ? { insights: data.insights } : {}),
+        ...(data.preferences !== undefined
+          ? { preferences: data.preferences }
+          : {}),
       });
     }
 

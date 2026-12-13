@@ -71,7 +71,7 @@ export function periodReminderEmail({
         <div class="header">
           <div class="brand">
             <div>
-              <div class="brand-name">${appName} by SkyBee</div>
+              <div class="brand-name">${appName} by Vamzeno</div>
               <div class="tagline">Your Insights, Only Yours</div>
             </div>
           </div>
@@ -118,9 +118,9 @@ export function periodReminderEmail({
 
           <div>Automatically sent by Team ${appName}</div>
           <div style="margin-top:8px;">
-            <a href="https://www.instagram.com/weareskybee/" target="_blank">Follow us @weareskybee</a>
+            <a href="mailto:its.vamzeno@gmail.com">Contact Us · its.vamzeno@gmail.com</a>
           </div>
-          <div style="margin-top:8px;" class="muted">© ${new Date().getFullYear()} ${appName}, A SkyBee Product</div>
+          <div style="margin-top:8px;" class="muted">© ${new Date().getFullYear()} ${appName}, A Vamzeno Product</div>
         </div>
       </div>
     </div>

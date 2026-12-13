@@ -5,7 +5,7 @@ export const SITE_URL = (
 export const SITE_NAME = "Terriva";
 export const SITE_TITLE = "Terriva — Privacy-First Period & Cycle Tracker";
 export const SITE_DESCRIPTION =
-  "Terriva by SkyBee is a privacy-first period and menstrual cycle tracker PWA. Log periods and daily flow, view cycle predictions and fertility windows, ask questions with your AI cycle assistant, and lock your data with passkeys.";
+  "Terriva by Vamzeno is a privacy-first period and menstrual cycle tracker PWA. Log periods and daily flow, view cycle predictions and fertility windows, ask questions with your AI cycle assistant, and lock your data with passkeys.";
 
 export const SITE_KEYWORDS = [
   "Terriva",
@@ -19,14 +19,14 @@ export const SITE_KEYWORDS = [
   "privacy-first period tracker",
   "encrypted period tracker",
   "PWA period tracker",
-  "SkyBee",
+  "Vamzeno",
 ];
 
 export const HOME_FAQS = [
   {
     question: "What is Terriva?",
     answer:
-      "Terriva by SkyBee is a privacy-first Progressive Web App (PWA) for menstrual cycle tracking. You can log period start and end dates, record daily flow intensity, view cycle predictions and fertility timelines, and ask cycle questions with Your Assistant.",
+      "Terriva by Vamzeno is a privacy-first Progressive Web App (PWA) for menstrual cycle tracking. You can log period start and end dates, record daily flow intensity, view cycle predictions and fertility timelines, and ask cycle questions with Your Assistant.",
   },
   {
     question: "How does Terriva protect my health privacy?",

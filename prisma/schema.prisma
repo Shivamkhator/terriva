@@ -24,6 +24,9 @@ model User {
   emailNotifications  Boolean @default(false)
   defaultCycleLength  Int     @default(28)
   defaultPeriodLength Int     @default(5)
+
+  consentAcceptedAt   DateTime?
+  privacyVersion      String?
   
   periods    Period[]
   dailyFlows DailyFlow[]
@@ -81,6 +84,7 @@ model Period {
 
   @@unique([userId, startDate])
   @@index([userId])
+  @@index([userId, startDate(sort: Desc)])
 }
 
 model DailyFlow {
@@ -93,6 +97,7 @@ model DailyFlow {
 
   @@unique([userId, date])
   @@index([userId])
+  @@index([userId, date(sort: Desc)])
 }
 
 model CycleInsight {

@@ -25,7 +25,6 @@
     "@radix-ui/react-slot": "^1.2.4",
     "@simplewebauthn/browser": "^13.2.2",
     "@simplewebauthn/server": "^13.2.2",
-    "@supabase/supabase-js": "^2.87.1",
     "@tailwindcss/typography": "^0.5.19",
     "@types/nodemailer": "^7.0.4",
     "blobatar": "^2.7.0",
