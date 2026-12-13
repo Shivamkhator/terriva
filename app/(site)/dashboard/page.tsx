@@ -17,7 +17,8 @@ export const metadata: Metadata = {
 
 export default async function DashboardPage() {
   const session = await getServerSession(authOptions);
-  const userId = await resolveExistingUserId(session);
+  const userId =
+    session?.user?.id ?? (await resolveExistingUserId(session));
 
   if (!session?.user || !userId) redirect("/login");
 

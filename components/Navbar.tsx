@@ -126,6 +126,14 @@ export default function Navbar() {
   const activePath =
     pendingNav && pathname === pendingNav.from ? pendingNav.target : pathname;
 
+  const prevPathnameRef = React.useRef(pathname);
+  React.useEffect(() => {
+    if (prevPathnameRef.current !== pathname) {
+      prevPathnameRef.current = pathname;
+      triggerFeedback("tap");
+    }
+  }, [pathname]);
+
   React.useEffect(() => {
     initFeedbackAudioUnlock();
   }, []);
@@ -269,7 +277,7 @@ export default function Navbar() {
           triggerFeedback("tap");
           void item.onClick?.();
         }
-      : () => triggerFeedback("tap"),
+      : undefined,
   }));
 
   return (
