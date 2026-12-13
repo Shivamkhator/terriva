@@ -2,8 +2,8 @@ export default function ProfileLoading() {
   return (
     <div className="min-h-screen animate-in fade-in duration-300">
       <div className="flex w-full max-w-5xl mx-auto flex-col gap-2 p-4 md:p-8 animate-pulse">
-        {/* Header banner */}
-        <div className="mb-4 h-[188px] md:h-[132px] w-full rounded-2xl bg-primary/85 p-8 flex items-center gap-4">
+        {/* Header banner (matches p-8 + 64px Blobatar = 128px) */}
+        <div className="mb-4 h-[128px] w-full rounded-2xl bg-primary/85 p-8 flex items-center gap-4">
           <div className="h-16 w-16 rounded-full bg-white/20 shrink-0" />
           <div className="space-y-2 flex-1">
             <div className="h-6 w-40 rounded-lg bg-white/20" />

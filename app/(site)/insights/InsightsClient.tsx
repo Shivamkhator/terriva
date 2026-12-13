@@ -931,23 +931,31 @@ export default function InsightsClient({
             <TabsContent value="insights">
               {loadingInsights || loadingPeriods || loadingFlows ? (
                 <div
-                  className="flex flex-col gap-4 bg-white/80 backdrop-blur-sm border border-pink-100 rounded-2xl p-4 md:p-6 animate-pulse"
+                  className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch animate-pulse"
                   aria-label="Loading cycle insights"
                 >
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                    {[0, 1, 2].map((i) => (
-                      <div
-                        key={i}
-                        className="h-32 rounded-2xl border border-pink-100 bg-pink-50/50 p-4 flex flex-col justify-between"
-                      >
-                        <div className="h-4 w-28 rounded bg-pink-200/60" />
-                        <div className="h-8 w-16 rounded-lg bg-primary/15" />
-                        <div className="h-3 w-36 rounded bg-pink-100/70" />
-                      </div>
-                    ))}
+                  <div className="bg-white/80 border border-pink-100 rounded-2xl p-4 md:p-6 lg:col-span-5 flex flex-col gap-4">
+                    <div className="h-5 w-24 rounded bg-pink-100/80" />
+                    <div className="mx-auto h-40 w-40 rounded-full bg-pink-100/60" />
+                    <div className="h-16 rounded-xl bg-pink-50 border border-pink-100" />
+                    <div className="grid grid-cols-2 gap-2">
+                      {[0, 1, 2, 3].map((i) => (
+                        <div
+                          key={i}
+                          className="h-16 rounded-xl bg-pink-50/70 border border-pink-100"
+                        />
+                      ))}
+                    </div>
+                    <div className="h-14 rounded-xl bg-pink-50/70 border border-pink-100" />
                   </div>
-                  <div className="h-16 rounded-xl border border-pink-100 bg-pink-50/40" />
-                  <div className="h-60 rounded-2xl border border-pink-100 bg-pink-50/40" />
+                  <div className="bg-white/80 border border-pink-100 rounded-2xl p-4 md:p-6 lg:col-span-7 flex flex-col gap-4">
+                    <div className="h-5 w-32 rounded bg-pink-100/80" />
+                    <div className="flex-1 min-h-[300px] rounded-xl bg-pink-50/50 border border-pink-100" />
+                  </div>
+                  <div className="bg-white/80 border border-pink-100 rounded-2xl p-4 md:p-6 lg:col-span-12 flex flex-col gap-4">
+                    <div className="h-5 w-32 rounded bg-pink-100/80" />
+                    <div className="h-56 rounded-xl bg-pink-50/50 border border-pink-100" />
+                  </div>
                 </div>
               ) : periods.length === 0 && dailyFlows.length === 0 ? (
                 <div className="flex flex-col bg-white/80 backdrop-blur-sm border border-pink-100 rounded-2xl p-4 md:p-6">
