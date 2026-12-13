@@ -5,7 +5,7 @@ import type {
   UserPreferences,
 } from "@/lib/userData";
 
-export const CLIENT_CACHE_TTL_MS = 15 * 60 * 1000; // 15 minutes
+export const CLIENT_CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
 export const BACKGROUND_REVALIDATE_AFTER_MS = 60 * 1000; // 1 minute SWR window
 
 const AUTH_CACHE_KEY = "terriva_auth_cache";
@@ -77,7 +77,7 @@ function removeKey(key: string): void {
   }
 }
 
-// ───────── AUTH / LOGIN CACHE (15 min TTL) ─────────
+// ───────── AUTH / LOGIN CACHE (5 min TTL) ─────────
 
 export function getCachedAuthState(): CachedAuthState | null {
   return readJson<CachedAuthState>(AUTH_CACHE_KEY);
@@ -103,7 +103,7 @@ export function clearCachedAuthState(): void {
   removeKey(AUTH_CACHE_KEY);
 }
 
-// ───────── PASSKEY INFO CACHE (15 min TTL) ─────────
+// ───────── PASSKEY INFO CACHE (5 min TTL) ─────────
 
 export function getCachedPasskeyInfo(
   userId?: string,
