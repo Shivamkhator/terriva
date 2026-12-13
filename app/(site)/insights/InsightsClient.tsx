@@ -872,9 +872,6 @@ export default function InsightsClient({
       <div className="flex w-full max-w-5xl mx-auto flex-col gap-2 p-4 md:p-8 mb-24">
         {/* Header */}
         <div className="relative mb-2 overflow-hidden rounded-2xl bg-primary p-8 text-white">
-          <div className="pointer-events-none absolute -top-1/2 -right-[10%] h-[200px] w-[300px] rounded-full bg-white/10" />
-          <div className="pointer-events-none absolute -bottom-[30%] -left-[5%] h-[200px] w-[200px] rounded-full bg-white/10" />
-
           <div className="relative z-10">
             <div className="flex flex-col items-start justify-between gap-4 md:flex-row md:items-center">
               <div>
@@ -1505,7 +1502,10 @@ export default function InsightsClient({
                           placeholder="Ask anything to Terriva..."
                           value={question}
                           disabled={asking || questionCount >= MAX_QUESTIONS}
-                          onChange={(e) => setQuestion(e.target.value)}
+                          onChange={(e) => {
+                            triggerFeedback("tick");
+                            setQuestion(e.target.value);
+                          }}
                           onKeyDown={(e) => e.key === "Enter" && handleAsk()}
                           className="h-12 bg-white px-4 rounded-xl border-2 border-primary/25 shadow-xs focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/15 transition-all"
                         />

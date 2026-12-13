@@ -54,8 +54,8 @@ export default function TermsPage() {
           </p>
         </section>
 
-        <section className="space-y-3 text-sm leading-relaxed text-red-700 md:text-base">
-          <h2 className="text-lg font-bold text-red-600">
+        <section className="space-y-3 text-sm leading-relaxed text-gray-primary md:text-base">
+          <h2 className="text-lg font-bold text-primary">
             2. Medical Disclaimer (Important)
           </h2>
           <p>

@@ -18,7 +18,6 @@ import {
   ChevronDown,
   ChevronRightIcon,
   Trash2,
-  Save,
   Calendar as CalendarIcon,
   TrendingUp,
   Activity,
@@ -1007,9 +1006,6 @@ export default function DashboardClient({
       <div className="flex w-full max-w-5xl mx-auto flex-col gap-2 p-4 md:p-8">
         {/* Header */}
         <div className="relative overflow-hidden rounded-2xl bg-primary p-8 text-white">
-          <div className="pointer-events-none absolute -top-1/2 -right-[10%] h-[200px] w-[300px] rounded-full bg-white/10"></div>
-          <div className="pointer-events-none absolute -bottom-[30%] -left-[5%] h-[200px] w-[200px] rounded-full bg-white/10"></div>
-
           <div className="relative z-10">
             <div className="flex flex-col items-start justify-between gap-4 md:flex-row md:items-center">
               <div>
@@ -1210,9 +1206,12 @@ export default function DashboardClient({
                       </div>
 
                       <Button
-                        onClick={handleLogFlow}
+                        onClick={() => {
+                          triggerFeedback("tap");
+                          handleLogFlow();
+                        }}
                         disabled={!flowDate || savingFlow}
-                        className="w-full h-12 bg-primary text-white cursor-pointer disabled:bg-gray-300 disabled:text-gray-500 disabled:opacity-100 disabled:cursor-not-allowed"
+                        className="w-full h-12 bg-primary text-white cursor-pointer disabled:bg-slate-200 disabled:text-slate-500 disabled:opacity-100 disabled:cursor-not-allowed"
                       >
                         {savingFlow ? (
                           <span className="flex items-center gap-2">
@@ -1220,9 +1219,7 @@ export default function DashboardClient({
                             Saving...
                           </span>
                         ) : (
-                          <>
-                            <Save className="h-4 w-4 mr-2" /> Save Flow
-                          </>
+                          "Save Flow"
                         )}
                       </Button>
                     </div>
@@ -1393,7 +1390,7 @@ export default function DashboardClient({
                       <Button
                         onClick={handleSavePeriod}
                         disabled={!dateRange.from || savingPeriod}
-                        className="w-full h-12 bg-primary text-white mb-4 cursor-pointer disabled:bg-gray-300 disabled:text-gray-500 disabled:opacity-100 disabled:cursor-not-allowed"
+                        className="w-full h-12 bg-primary text-white mb-4 cursor-pointer disabled:bg-slate-200 disabled:text-slate-500 disabled:opacity-100 disabled:cursor-not-allowed"
                       >
                         {savingPeriod ? (
                           <span className="flex items-center gap-2">
@@ -1401,10 +1398,7 @@ export default function DashboardClient({
                             Saving...
                           </span>
                         ) : (
-                          <>
-                            <CalendarIcon className="h-4 w-4 mr-2" /> Save
-                            Period
-                          </>
+                          "Save Period"
                         )}
                       </Button>
                     </div>
@@ -1460,7 +1454,7 @@ export default function DashboardClient({
             <CardHeader>
               <CardTitle className="flex items-center justify-center gap-2">
                 <TrendingUp className="h-5 w-5 text-pink-500" />
-                Past Periods
+                Cycle Records
               </CardTitle>
             </CardHeader>
             <CardContent>
@@ -1539,7 +1533,7 @@ export default function DashboardClient({
           if (!open) setDeleteFlowDate(null);
         }}
       >
-        <AlertDialogContent className="max-w-sm">
+        <AlertDialogContent className="max-w-sm rounded-2xl">
           <AlertDialogHeader>
             <AlertDialogTitle>Delete Flow Data</AlertDialogTitle>
             <AlertDialogDescription>
@@ -1556,10 +1550,12 @@ export default function DashboardClient({
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogCancel className="rounded-xl border border-gray-300 bg-white text-gray-800 hover:bg-gray-100">
+              Cancel
+            </AlertDialogCancel>
             <AlertDialogAction
               onClick={() => deleteFlowDate && deleteFlow(deleteFlowDate)}
-              className="bg-red-600 hover:bg-red-700 text-white"
+              className="rounded-xl bg-red-600 hover:bg-red-700 text-white"
             >
               Delete
             </AlertDialogAction>
@@ -1574,7 +1570,7 @@ export default function DashboardClient({
           if (!open) setDeletePeriodId(null);
         }}
       >
-        <AlertDialogContent className="max-w-sm">
+        <AlertDialogContent className="max-w-sm rounded-2xl">
           <AlertDialogHeader>
             <AlertDialogTitle>Delete Period</AlertDialogTitle>
             <AlertDialogDescription>
@@ -1582,10 +1578,12 @@ export default function DashboardClient({
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogCancel className="rounded-xl border border-gray-300 bg-white text-gray-800 hover:bg-gray-100">
+              Cancel
+            </AlertDialogCancel>
             <AlertDialogAction
               onClick={() => deletePeriodId && deletePeriod(deletePeriodId)}
-              className="bg-red-600 hover:bg-red-700 text-white"
+              className="rounded-xl bg-red-600 hover:bg-red-700 text-white"
             >
               Delete
             </AlertDialogAction>

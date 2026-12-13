@@ -17,6 +17,7 @@ import {
 } from "motion/react";
 
 import "./wake-slider.css";
+import { triggerFeedback } from "@/lib/feedback";
 
 const SETTLE = 9.23;
 const FULL_SPEED = 320;
@@ -108,6 +109,7 @@ export default function WakeSlider({
   const pointerId = useRef<number | null>(null);
   const lastAmp = useRef(0);
   const latest = useRef(value);
+  const lastFeedbackAt = useRef(0);
 
   useEffect(() => {
     if (!autoBars) return;
@@ -207,6 +209,11 @@ export default function WakeSlider({
     const clean = snap(next, min, max, step);
     if (clean === latest.current) return;
     latest.current = clean;
+    const now = performance.now();
+    if (now - lastFeedbackAt.current > 50) {
+      lastFeedbackAt.current = now;
+      triggerFeedback("tick");
+    }
     if (valueProp === undefined) setInner(clean);
     onChange?.(clean);
   };

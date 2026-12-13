@@ -23,7 +23,6 @@ import {
   Minus,
   Plus,
   RotateCcw,
-  Save,
   ShieldCheck,
   Trash2,
   Unlock,
@@ -387,6 +386,7 @@ export default function ProfileClient({
           });
         }
         toast.success("Preferences auto-saved");
+        triggerFeedback("success");
       } catch {
         toast.error("Something went wrong saving preferences");
       } finally {
@@ -449,9 +449,6 @@ export default function ProfileClient({
       <div className="flex w-full max-w-5xl mx-auto flex-col gap-2 p-4 md:p-8">
         {/* Header */}
         <div className="relative mb-4 overflow-hidden rounded-2xl bg-primary p-8 text-white">
-          <div className="pointer-events-none absolute -top-1/2 -right-[10%] h-[200px] w-[300px] rounded-full bg-white/10" />
-          <div className="pointer-events-none absolute -bottom-[30%] -left-[5%] h-[200px] w-[200px] rounded-full bg-white/10" />
-
           <div className="relative z-10 flex flex-col items-start justify-between gap-4 md:flex-row md:items-center">
             <div className="flex items-center gap-4">
               <Blobatar
@@ -479,7 +476,11 @@ export default function ProfileClient({
         </div>
 
         {/* Main Tabs: Account + Customize */}
-        <Tabs defaultValue={initialTab} className="w-full mb-24">
+        <Tabs
+          defaultValue={initialTab}
+          onValueChange={() => triggerFeedback("tap")}
+          className="w-full mb-24"
+        >
           <TabsList className="w-full bg-white/80 backdrop-blur-sm">
             <TabsTrigger
               value="account"
@@ -624,13 +625,14 @@ export default function ProfileClient({
               <div className="flex items-center gap-2 shrink-0">
                 <button
                   type="button"
-                  onClick={() =>
+                  onClick={() => {
+                    triggerFeedback("tap");
                     writeLockCookie(
                       CUSTOMIZE_LOCK_COOKIE,
                       "terriva-customize-lock-change",
                       !customizeLocked,
-                    )
-                  }
+                    );
+                  }}
                   title={
                     customizeLocked ? "Unlock customize" : "Lock customize"
                   }
@@ -698,13 +700,14 @@ export default function ProfileClient({
                     {!customizeLocked && (
                       <button
                         type="button"
-                        onClick={() =>
+                        onClick={() => {
+                          triggerFeedback("tap");
                           writeLockCookie(
                             EMAIL_LOCK_COOKIE,
                             "terriva-email-lock-change",
                             !emailLocked,
-                          )
-                        }
+                          );
+                        }}
                         title={
                           emailLocked
                             ? "Unlock reminder toggle"
@@ -1013,22 +1016,24 @@ export default function ProfileClient({
                 </div>
 
                 <Button
-                  onClick={handleManualSave}
+                  onClick={() => {
+                    triggerFeedback("tap");
+                    handleManualSave();
+                  }}
                   disabled={
                     customizeLocked || !hasCycleChanges || savingCycleDefaults
                   }
-                  className="w-full h-11 bg-primary text-white cursor-pointer disabled:bg-gray-300 disabled:text-gray-500 disabled:opacity-100 disabled:cursor-not-allowed"
+                  className="w-full h-11 bg-primary text-white cursor-pointer disabled:bg-slate-200 disabled:text-slate-500 disabled:opacity-100 disabled:cursor-not-allowed"
                 >
                   {savingCycleDefaults ? (
                     <span className="flex items-center gap-2">
                       <span className="animate-spin h-4 w-4 border-2 border-white border-t-transparent rounded-full" />
                       Saving...
                     </span>
+                  ) : hasCycleChanges ? (
+                    "Auto-saving..."
                   ) : (
-                    <>
-                      <Save className="h-4 w-4 mr-2" />
-                      {hasCycleChanges ? "Auto-saving..." : "Saved"}
-                    </>
+                    "Saved"
                   )}
                 </Button>
               </div>

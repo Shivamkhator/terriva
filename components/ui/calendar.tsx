@@ -110,7 +110,7 @@ function Calendar({
         range_middle: cn("rounded-none", defaultClassNames.range_middle),
         range_end: cn("bg-accent rounded-r-md", defaultClassNames.range_end),
         today: cn(
-          "bg-teal-100 text-teal-900 ring-1 ring-teal-500/60 rounded-md data-[selected=true]:rounded-none",
+          "bg-teal-600/15 text-teal-800 font-semibold ring-2 ring-teal-600 rounded-md data-[selected=true]:bg-primary data-[selected=true]:text-white",
           defaultClassNames.today
         ),
         outside: cn(

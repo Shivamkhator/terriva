@@ -1,4 +1,4 @@
-export type FeedbackKind = "tap" | "success" | "warning" | "delete";
+export type FeedbackKind = "tick" | "tap" | "success" | "warning" | "delete";
 
 const SOUND_KEY = "terriva_sound_enabled";
 const HAPTICS_KEY = "terriva_haptics_enabled";
@@ -112,7 +112,9 @@ export function triggerFeedback(kind: FeedbackKind = "tap"): void {
             ? [25, 35, 25]
             : kind === "delete"
               ? [35, 40, 50]
-              : 10;
+              : kind === "tick"
+                ? 6
+                : 10;
       navigator.vibrate(pattern);
     } catch {
       // Ignore vibration errors on unsupported browsers
@@ -128,6 +130,8 @@ export function triggerFeedback(kind: FeedbackKind = "tap"): void {
         playTone(320, 0.12, 0.04);
       } else if (kind === "delete") {
         playTone(240, 0.16, 0.05);
+      } else if (kind === "tick") {
+        playTone(520, 0.028, 0.014);
       } else {
         playTone(440, 0.05, 0.025);
       }
