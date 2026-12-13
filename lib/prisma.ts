@@ -13,8 +13,8 @@ const pool =
     connectionString: process.env.DATABASE_URL,
     ssl: { rejectUnauthorized: false },
     // Keep serverless connection footprint small for Neon / PostgreSQL pooler mode
-    max: 2,
-    idleTimeoutMillis: 2000,
+    max: 5,
+    idleTimeoutMillis: 30000,
     connectionTimeoutMillis: 8000,
     allowExitOnIdle: true,
   });
