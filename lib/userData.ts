@@ -3,11 +3,11 @@ import { cache } from "react";
 import { prisma } from "@/lib/prisma";
 import { hashEmail } from "@/lib/crypto";
 
-export const userDataTag = (userId: string) => `user-data-${userId}`;
-
-export function revalidateUserData(userId: string) {
-  void userId;
-  // No-op: server queries run directly per request and client state uses 10m browser cache.
+function getHistoryWindowStart(): Date {
+  const d = new Date();
+  d.setUTCFullYear(d.getUTCFullYear() - 1);
+  d.setUTCHours(0, 0, 0, 0);
+  return d;
 }
 
 export type SerializedPeriod = {
@@ -71,7 +71,7 @@ export async function resolveExistingUserId(session: {
 export const getCachedPeriods = cache(
   async (userId: string): Promise<SerializedPeriod[]> => {
     const periods = await prisma.period.findMany({
-      where: { userId },
+      where: { userId, startDate: { gte: getHistoryWindowStart() } },
       orderBy: { startDate: "desc" },
     });
     return periods.map((p) => ({
@@ -86,7 +86,7 @@ export const getCachedPeriods = cache(
 export const getCachedFlows = cache(
   async (userId: string): Promise<SerializedFlow[]> => {
     const flows = await prisma.dailyFlow.findMany({
-      where: { userId },
+      where: { userId, date: { gte: getHistoryWindowStart() } },
       orderBy: { date: "desc" },
     });
     return flows.map((f) => ({
@@ -183,6 +183,7 @@ export async function getUserPageBundle(
       ...(options.includePeriods
         ? {
             periods: {
+              where: { startDate: { gte: getHistoryWindowStart() } },
               orderBy: { startDate: "desc" },
             },
           }
@@ -190,6 +191,7 @@ export async function getUserPageBundle(
       ...(options.includeFlows
         ? {
             dailyFlows: {
+              where: { date: { gte: getHistoryWindowStart() } },
               orderBy: { date: "desc" },
             },
           }

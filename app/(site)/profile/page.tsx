@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
-import { getServerSession } from "next-auth";
 import { PasskeyGuard } from "@/components/PasskeyGuard";
-import { authOptions } from "@/lib/auth";
+import { getCachedServerSession } from "@/lib/auth";
 import { isPasskeyCookieValid } from "@/lib/passkeyCookie";
 import { getUserPageBundle, resolveExistingUserId } from "@/lib/userData";
 import { redirect } from "next/navigation";
@@ -20,7 +19,7 @@ export default async function ProfilePage({
 }: {
   searchParams: Promise<{ tab?: string }>;
 }) {
-  const session = await getServerSession(authOptions);
+  const session = await getCachedServerSession();
   const userId =
     session?.user?.id ?? (await resolveExistingUserId(session));
 

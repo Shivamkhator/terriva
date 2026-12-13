@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useSyncExternalStore } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { Shield, X } from "lucide-react";
 
 export const COOKIE_CONSENT_KEY = "terriva_cookie_consent";
@@ -44,21 +45,30 @@ function saveCookieConsent(analytics: boolean) {
   }
 }
 
+const subscribeConsent = (callback: () => void) => {
+  if (typeof window === "undefined") return () => {};
+  window.addEventListener(COOKIE_CONSENT_EVENT, callback);
+  window.addEventListener("storage", callback);
+  return () => {
+    window.removeEventListener(COOKIE_CONSENT_EVENT, callback);
+    window.removeEventListener("storage", callback);
+  };
+};
+
+const getNeedsConsentSnapshot = () => readCookieConsent() === null;
+
 export default function CookieConsent() {
-  const [visible, setVisible] = useState(false);
+  const pathname = usePathname();
+  const visible = useSyncExternalStore(
+    subscribeConsent,
+    getNeedsConsentSnapshot,
+    () => false,
+  );
 
-  useEffect(() => {
-    const existing = readCookieConsent();
-    if (!existing) {
-      setVisible(true);
-    }
-  }, []);
-
-  if (!visible) return null;
+  if (pathname !== "/" || !visible) return null;
 
   const handleChoice = (analytics: boolean) => {
     saveCookieConsent(analytics);
-    setVisible(false);
   };
 
   return (

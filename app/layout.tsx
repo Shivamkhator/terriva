@@ -6,8 +6,6 @@ import CookieConsent from "@/components/CookieConsent";
 import "./globals.css";
 import { Noto_Serif } from "next/font/google";
 import InstallPrompt from "@/components/InstallPrompt";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
 import {
   SITE_DESCRIPTION,
   SITE_KEYWORDS,
@@ -113,13 +111,11 @@ const appSchema = {
   },
 };
 
-export default async function RootLayout({
+export default function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const session = await getServerSession(authOptions).catch(() => null);
-
   return (
     <html lang="en">
       <head>
@@ -144,7 +140,7 @@ export default async function RootLayout({
         <GoogleAnalytics />
         <CookieConsent />
         <InstallPrompt />
-        <Providers initialSession={session} attribute="class" defaultTheme="light">
+        <Providers attribute="class" defaultTheme="light">
           {children}
         </Providers>
         <Toaster

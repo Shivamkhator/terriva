@@ -4,7 +4,6 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { calculateInsights } from "@/lib/cycleInsights";
 import { deleteEmbedding } from "@/lib/embeddings";
-import { revalidateUserData } from "@/lib/userData";
 import {
   checkEndpointRateLimit,
   RATE_LIMIT_POLICIES,
@@ -97,8 +96,6 @@ export async function DELETE(
         where: { userId: session.user.id },
       });
     }
-
-    revalidateUserData(session.user.id);
 
     return NextResponse.json({ success: true }, { headers: rl.headers });
   } catch {

@@ -350,6 +350,12 @@ export default function DashboardClient({
 
   const [savingFlow, setSavingFlow] = useState(false);
   const [savingPeriod, setSavingPeriod] = useState(false);
+  const [flowAutosaveCountdown, setFlowAutosaveCountdown] = useState<
+    number | null
+  >(null);
+  const [periodAutosaveCountdown, setPeriodAutosaveCountdown] = useState<
+    number | null
+  >(null);
 
   // Confirmation dialog state
   const [deleteFlowDate, setDeleteFlowDate] = useState<string | null>(null);
@@ -867,44 +873,73 @@ export default function DashboardClient({
     }
   }, [currentFlowForDate]);
 
-  // 1-second debounced autosave for flow changes
+  // 5-second debounced autosave for flow changes (shows 3s countdown after 2s)
   useEffect(() => {
-    if (!flowDirtyRef.current || !flowDate || savingFlow) return;
+    if (!flowDirtyRef.current || !flowDate || savingFlow) {
+      setFlowAutosaveCountdown(null);
+      return;
+    }
 
     if (flowAutosaveTimerRef.current) {
       clearTimeout(flowAutosaveTimerRef.current);
     }
 
+    setFlowAutosaveCountdown(null);
+    const t2 = setTimeout(() => setFlowAutosaveCountdown(3), 2000);
+    const t3 = setTimeout(() => setFlowAutosaveCountdown(2), 3000);
+    const t4 = setTimeout(() => setFlowAutosaveCountdown(1), 4000);
+
     flowAutosaveTimerRef.current = setTimeout(() => {
+      setFlowAutosaveCountdown(null);
       saveFlow(flowDate, flow, true);
-    }, 3000);
+    }, 5000);
 
     return () => {
+      clearTimeout(t2);
+      clearTimeout(t3);
+      clearTimeout(t4);
       if (flowAutosaveTimerRef.current) {
         clearTimeout(flowAutosaveTimerRef.current);
       }
+      setFlowAutosaveCountdown(null);
     };
   }, [flow, flowDate, savingFlow, saveFlow]);
 
-  // 1-second debounced autosave for period selection
+  // 5-second debounced autosave for period selection (shows 3s countdown after 2s)
   useEffect(() => {
-    if (!periodDirtyRef.current || !dateRange.from || savingPeriod) return;
-    if (hasEnded && (!dateRange.to || dateRange.to < dateRange.from)) return;
+    if (!periodDirtyRef.current || !dateRange.from || savingPeriod) {
+      setPeriodAutosaveCountdown(null);
+      return;
+    }
+    if (hasEnded && (!dateRange.to || dateRange.to < dateRange.from)) {
+      setPeriodAutosaveCountdown(null);
+      return;
+    }
 
     if (periodAutosaveTimerRef.current) {
       clearTimeout(periodAutosaveTimerRef.current);
     }
 
+    setPeriodAutosaveCountdown(null);
+    const t2 = setTimeout(() => setPeriodAutosaveCountdown(3), 2000);
+    const t3 = setTimeout(() => setPeriodAutosaveCountdown(2), 3000);
+    const t4 = setTimeout(() => setPeriodAutosaveCountdown(1), 4000);
+
     const from = dateRange.from;
     const to = dateRange.to;
     periodAutosaveTimerRef.current = setTimeout(() => {
+      setPeriodAutosaveCountdown(null);
       savePeriod(from, to, true);
-    }, 3000);
+    }, 5000);
 
     return () => {
+      clearTimeout(t2);
+      clearTimeout(t3);
+      clearTimeout(t4);
       if (periodAutosaveTimerRef.current) {
         clearTimeout(periodAutosaveTimerRef.current);
       }
+      setPeriodAutosaveCountdown(null);
     };
   }, [dateRange, hasEnded, savingPeriod, savePeriod]);
 
@@ -1222,6 +1257,11 @@ export default function DashboardClient({
                           "Save Flow"
                         )}
                       </Button>
+                      <p className="min-h-4 text-center text-xs text-primary/75">
+                        {flowAutosaveCountdown !== null
+                          ? `Auto-saving in ${flowAutosaveCountdown}s...`
+                          : ""}
+                      </p>
                     </div>
                   </div>
                 </CardContent>
@@ -1390,7 +1430,7 @@ export default function DashboardClient({
                       <Button
                         onClick={handleSavePeriod}
                         disabled={!dateRange.from || savingPeriod}
-                        className="w-full h-12 bg-primary text-white mb-4 cursor-pointer disabled:bg-slate-200 disabled:text-slate-500 disabled:opacity-100 disabled:cursor-not-allowed"
+                        className="w-full h-12 bg-primary text-white mb-2 cursor-pointer disabled:bg-slate-200 disabled:text-slate-500 disabled:opacity-100 disabled:cursor-not-allowed"
                       >
                         {savingPeriod ? (
                           <span className="flex items-center gap-2">
@@ -1401,6 +1441,11 @@ export default function DashboardClient({
                           "Save Period"
                         )}
                       </Button>
+                      <p className="min-h-4 text-center text-xs text-primary/75 mb-2">
+                        {periodAutosaveCountdown !== null
+                          ? `Auto-saving in ${periodAutosaveCountdown}s...`
+                          : ""}
+                      </p>
                     </div>
                   </div>
                 </CardContent>

@@ -3,8 +3,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { embedDailyFlow, deleteEmbedding } from "@/lib/embeddings";
-import { hashEmail } from "@/lib/crypto";
-import { getCachedFlows, revalidateUserData } from "@/lib/userData";
+import { getCachedFlows, resolveExistingUserId } from "@/lib/userData";
 import {
   checkEndpointRateLimit,
   RATE_LIMIT_POLICIES,
@@ -17,18 +16,6 @@ import {
 } from "@/lib/validation";
 import { jsonError, logServerError } from "@/lib/errorHandler";
 
-async function resolveUserId(session: {
-  user?: { id?: string; email?: string | null };
-}) {
-  if (session.user?.id) return session.user.id;
-  if (!session.user?.email) return null;
-  const user = await prisma.user.findUnique({
-    where: { emailHash: hashEmail(session.user.email) },
-    select: { id: true },
-  });
-  return user?.id ?? null;
-}
-
 // GET all flows for current user
 export async function GET(req: NextRequest) {
   try {
@@ -39,7 +26,7 @@ export async function GET(req: NextRequest) {
       return jsonError("Unauthorized", 401);
     }
 
-    const userId = await resolveUserId(session);
+    const userId = await resolveExistingUserId(session);
     if (!userId) {
       return jsonError("User not found", 404);
     }
@@ -65,7 +52,7 @@ export async function DELETE(req: NextRequest) {
       return jsonError("Unauthorized", 401);
     }
 
-    const userId = await resolveUserId(session);
+    const userId = await resolveExistingUserId(session);
     if (!userId) {
       return jsonError("User not found", 404);
     }
@@ -113,7 +100,6 @@ export async function DELETE(req: NextRequest) {
 
     await deleteEmbedding(userId, "flow", deletedFlow.id);
 
-    revalidateUserData(userId);
     return NextResponse.json({ success: true }, { headers: rl.headers });
   } catch {
     logServerError("flows.delete");
@@ -131,7 +117,7 @@ export async function POST(req: NextRequest) {
       return jsonError("Unauthorized", 401);
     }
 
-    const userId = await resolveUserId(session);
+    const userId = await resolveExistingUserId(session);
     if (!userId) {
       return jsonError("User not found", 404);
     }
@@ -181,7 +167,6 @@ export async function POST(req: NextRequest) {
       }
     });
 
-    revalidateUserData(userId);
     return NextResponse.json(flow, { headers: rl.headers });
   } catch {
     logServerError("flows.post");

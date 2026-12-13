@@ -4,10 +4,7 @@ import { NextResponse } from "next/server";
 import { authOptions } from "@/lib/auth";
 import { hashEmail } from "@/lib/crypto";
 import { calculateInsights } from "@/lib/cycleInsights";
-import {
-  getCachedUserPreferences,
-  revalidateUserData,
-} from "@/lib/userData";
+import { getCachedUserPreferences } from "@/lib/userData";
 import {
   checkEndpointRateLimit,
   RATE_LIMIT_POLICIES,
@@ -130,8 +127,6 @@ export async function PATCH(req: Request) {
         },
       });
     }
-
-    revalidateUserData(updatedUser.id);
 
     return NextResponse.json(
       {

@@ -5,7 +5,7 @@ import { verifyRegistrationResponse } from "@simplewebauthn/server";
 import { rpID, origin } from "@/lib/webauthn";
 import { prisma } from "@/lib/prisma";
 import { setPasskeyUnlockCookie } from "@/lib/passkeyCookie";
-import { resolveExistingUserId, revalidateUserData } from "@/lib/userData";
+import { resolveExistingUserId } from "@/lib/userData";
 import {
   checkAuthBackoff,
   RATE_LIMIT_POLICIES,
@@ -102,7 +102,6 @@ export async function POST(req: Request) {
       });
 
       resetAuthBackoff(req, RATE_LIMIT_POLICIES.authVerify, userId);
-      revalidateUserData(userId);
 
       const res = NextResponse.json({ success: true });
       setPasskeyUnlockCookie(res, userId);

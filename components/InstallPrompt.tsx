@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { usePathname } from "next/navigation";
 import { Button } from "./ui/button";
 import {
   COOKIE_CONSENT_EVENT,
@@ -48,6 +49,7 @@ function isWithinDismissCooldown(): boolean {
 }
 
 export default function InstallPrompt() {
+  const pathname = usePathname();
   const [deferredPrompt, setDeferredPrompt] =
     useState<BeforeInstallPromptEvent | null>(null);
   const [dismissed, setDismissed] = useState<boolean>(() =>
@@ -91,7 +93,9 @@ export default function InstallPrompt() {
     };
   }, []);
 
-  if (isInstalled || dismissed || !hasCookieDecision) return null;
+  if (isInstalled || dismissed || (pathname === "/" && !hasCookieDecision)) {
+    return null;
+  }
 
   if (deferredPrompt) {
     return (

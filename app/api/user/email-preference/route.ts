@@ -3,7 +3,6 @@ import { getServerSession } from "next-auth";
 import { NextResponse } from "next/server";
 import { authOptions } from "@/lib/auth";
 import { hashEmail } from "@/lib/crypto";
-import { revalidateUserData } from "@/lib/userData";
 import {
   checkEndpointRateLimit,
   RATE_LIMIT_POLICIES,
@@ -43,15 +42,13 @@ export async function POST(req: Request) {
       return jsonError(validated.error, 400, rl.headers);
     }
 
-    const updated = await prisma.user.update({
+    await prisma.user.update({
       where: session.user.id
         ? { id: session.user.id }
         : { emailHash: hashEmail(session.user.email) },
       data: { emailNotifications: validated.data.enabled },
       select: { id: true },
     });
-
-    revalidateUserData(updated.id);
 
     return NextResponse.json({ success: true }, { headers: rl.headers });
   } catch {

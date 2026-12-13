@@ -1,4 +1,5 @@
-import { type NextAuthOptions } from "next-auth";
+import { cache } from "react";
+import { getServerSession, type NextAuthOptions } from "next-auth";
 import GoogleProvider from "next-auth/providers/google";
 import EmailProvider from "next-auth/providers/email";
 import nodemailer from "nodemailer";
@@ -183,3 +184,7 @@ export const authOptions: NextAuthOptions = {
     },
   },
 };
+
+export const getCachedServerSession = cache(() =>
+  getServerSession(authOptions),
+);

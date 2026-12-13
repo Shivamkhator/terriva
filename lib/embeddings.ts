@@ -90,10 +90,10 @@ export async function searchUserData(userId: string, query: string, limit = 5) {
       content, 
       source,
       "sourceId",
-      1 - (vector <=> ${vectorString}::vector) as similarity
+      1 - ((vector::halfvec(3072)) <=> ${vectorString}::halfvec(3072)) as similarity
     FROM "Embedding"
     WHERE "userId" = ${userId}
-    ORDER BY vector <=> ${vectorString}::vector
+    ORDER BY (vector::halfvec(3072)) <=> ${vectorString}::halfvec(3072)
     LIMIT ${safeLimit}
   `;
 }

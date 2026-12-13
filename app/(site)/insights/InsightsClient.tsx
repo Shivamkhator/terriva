@@ -882,7 +882,7 @@ export default function InsightsClient({
                 </div>
                 <p className="opacity-70 text-sm">
                   {activeTab === "clarity"
-                    ? "Ask questions grounded in your tracked cycle data"
+                    ? "Ask anything about your cycle"
                     : "Track more cycles to sharpen predictions"}
                 </p>
               </div>

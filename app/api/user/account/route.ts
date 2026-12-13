@@ -2,26 +2,14 @@ import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { hashEmail } from "@/lib/crypto";
 import { clearPasskeyUnlockCookie } from "@/lib/passkeyCookie";
+import { resolveExistingUserId } from "@/lib/userData";
 import {
   checkEndpointRateLimit,
   RATE_LIMIT_POLICIES,
   rateLimitExceededResponse,
 } from "@/lib/rateLimit";
 import { jsonError, logServerError } from "@/lib/errorHandler";
-
-async function resolveUserId(session: {
-  user?: { id?: string; email?: string | null };
-}) {
-  if (session.user?.id) return session.user.id;
-  if (!session.user?.email) return null;
-  const user = await prisma.user.findUnique({
-    where: { emailHash: hashEmail(session.user.email) },
-    select: { id: true },
-  });
-  return user?.id ?? null;
-}
 
 export async function DELETE(req: Request) {
   try {
@@ -35,7 +23,7 @@ export async function DELETE(req: Request) {
       return jsonError("Unauthorized", 401);
     }
 
-    const userId = await resolveUserId(session);
+    const userId = await resolveExistingUserId(session);
     if (!userId) {
       return jsonError("User not found", 404);
     }

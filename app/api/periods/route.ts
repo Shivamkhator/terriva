@@ -4,11 +4,10 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { embedPeriodData } from "@/lib/embeddings";
-import { hashEmail } from "@/lib/crypto";
 import {
   getCachedPeriods,
   getCachedUserPreferences,
-  revalidateUserData,
+  resolveExistingUserId,
 } from "@/lib/userData";
 import {
   checkEndpointRateLimit,
@@ -17,18 +16,6 @@ import {
 } from "@/lib/rateLimit";
 import { parseJsonBody, validatePeriodCreateInput } from "@/lib/validation";
 import { jsonError, logServerError } from "@/lib/errorHandler";
-
-async function resolveUserId(session: {
-  user?: { id?: string; email?: string | null };
-}) {
-  if (session.user?.id) return session.user.id;
-  if (!session.user?.email) return null;
-  const user = await prisma.user.findUnique({
-    where: { emailHash: hashEmail(session.user.email) },
-    select: { id: true },
-  });
-  return user?.id ?? null;
-}
 
 // GET all periods for current user
 export async function GET(req: NextRequest) {
@@ -40,7 +27,7 @@ export async function GET(req: NextRequest) {
       return jsonError("Unauthorized", 401);
     }
 
-    const userId = await resolveUserId(session);
+    const userId = await resolveExistingUserId(session);
     if (!userId) {
       return jsonError("User not found", 404);
     }
@@ -66,7 +53,7 @@ export async function POST(req: NextRequest) {
       return jsonError("Unauthorized", 401);
     }
 
-    const userId = await resolveUserId(session);
+    const userId = await resolveExistingUserId(session);
     if (!userId) {
       return jsonError("User not found", 404);
     }
@@ -147,7 +134,6 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    revalidateUserData(userId);
     return NextResponse.json(period, { headers: rl.headers });
   } catch {
     logServerError("periods.post");
