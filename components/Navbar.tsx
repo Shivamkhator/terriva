@@ -5,6 +5,7 @@ import { JSX } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { initFeedbackAudioUnlock, triggerFeedback } from "@/lib/feedback";
 import { useSession, signIn } from "next-auth/react";
 import { getCachedAuthState } from "@/lib/clientCache";
 import { Blobatar } from "@blobatar/react";
@@ -124,6 +125,10 @@ export default function Navbar() {
   } | null>(null);
   const activePath =
     pendingNav && pathname === pendingNav.from ? pendingNav.target : pathname;
+
+  React.useEffect(() => {
+    initFeedbackAudioUnlock();
+  }, []);
 
   React.useEffect(() => {
     if (!pendingNav) return;
@@ -261,9 +266,10 @@ export default function Navbar() {
           }),
     onClick: item.onClick
       ? () => {
+          triggerFeedback("tap");
           void item.onClick?.();
         }
-      : undefined,
+      : () => triggerFeedback("tap"),
   }));
 
   return (
@@ -292,9 +298,10 @@ export default function Navbar() {
                       <NavigationMenuLink asChild>
                         <Link
                           href={item.path}
-                          onClick={() =>
-                            setPendingNav({ from: pathname, target: item.path })
-                          }
+                          onClick={() => {
+                            triggerFeedback("tap");
+                            setPendingNav({ from: pathname, target: item.path });
+                          }}
                           className={`flex items-center justify-center gap-2 transition-all hover:text-white ${
                             isActive(item.path)
                               ? "text-white border-b py-1 border-white font-medium"

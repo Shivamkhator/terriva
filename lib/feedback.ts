@@ -4,6 +4,21 @@ const SOUND_KEY = "terriva_sound_enabled";
 const HAPTICS_KEY = "terriva_haptics_enabled";
 
 let sharedAudioCtx: AudioContext | null = null;
+let unlockListenerAttached = false;
+
+export function initFeedbackAudioUnlock(): void {
+  if (typeof window === "undefined" || unlockListenerAttached) return;
+  unlockListenerAttached = true;
+
+  const unlock = () => {
+    getAudioContext();
+    window.removeEventListener("pointerdown", unlock);
+    window.removeEventListener("keydown", unlock);
+  };
+
+  window.addEventListener("pointerdown", unlock, { passive: true, once: true });
+  window.addEventListener("keydown", unlock, { passive: true, once: true });
+}
 
 function getAudioContext(): AudioContext | null {
   if (typeof window === "undefined") return null;

@@ -26,6 +26,7 @@ import {
   TabsList,
   TabsTrigger,
 } from "@/components/animate-ui/components/radix/tabs";
+import { triggerFeedback } from "@/lib/feedback";
 import {
   getLastPeriod,
   getAveragePeriodLength,
@@ -905,9 +906,10 @@ export default function InsightsClient({
         {/* Combined Tabs: Insights + Clarity */}
         <Tabs
           value={activeTab}
-          onValueChange={(v) =>
-            setActiveTab(v === "clarity" ? "clarity" : "insights")
-          }
+          onValueChange={(v) => {
+            triggerFeedback("tap");
+            setActiveTab(v === "clarity" ? "clarity" : "insights");
+          }}
           className="w-full"
         >
           <TabsList className="w-full bg-white/80 backdrop-blur-sm">
@@ -1498,20 +1500,23 @@ export default function InsightsClient({
                         </div>
                       </div>
 
-                      <div className="flex flex-col sm:flex-row gap-3 bg-white p-3 rounded-xl border-2 border-primary/25 shadow-xs focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/15 transition-all">
+                      <div className="flex flex-col sm:flex-row gap-3 items-stretch">
                         <Input
                           placeholder="Ask anything to Terriva..."
                           value={question}
                           disabled={asking || questionCount >= MAX_QUESTIONS}
                           onChange={(e) => setQuestion(e.target.value)}
                           onKeyDown={(e) => e.key === "Enter" && handleAsk()}
-                          className="h-12 bg-transparent border-none shadow-none focus-visible:ring-0"
+                          className="h-12 bg-white px-4 rounded-xl border-2 border-primary/25 shadow-xs focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/15 transition-all"
                         />
 
                         <Button
-                          onClick={handleAsk}
+                          onClick={() => {
+                            triggerFeedback("tap");
+                            handleAsk();
+                          }}
                           disabled={asking || questionCount >= MAX_QUESTIONS}
-                          className="h-12 px-8 bg-primary text-white flex items-center gap-2 rounded-md cursor-pointer"
+                          className="h-12 px-8 bg-primary text-white flex items-center gap-2 rounded-xl cursor-pointer shrink-0"
                         >
                           <Brain className="h-4 w-4" />
                           {asking ? "Thinking..." : "Ask"}

@@ -13,7 +13,7 @@ export const metadata: Metadata = {
 
 export default function TermsPage() {
   return (
-    <main className="min-h-screen bg-background px-4 py-12 md:px-8">
+    <main className="min-h-screen bg-background px-4 pt-12 pb-28 md:px-8 md:py-12">
       <div className="mx-auto max-w-3xl space-y-8 rounded-3xl border border-primary/15 bg-card/85 p-6 shadow-sm md:p-10">
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-primary/10 pb-6">
           <Link

@@ -2,6 +2,10 @@
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { Button } from "./ui/button";
+import {
+  COOKIE_CONSENT_EVENT,
+  readCookieConsent,
+} from "./CookieConsent";
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -49,6 +53,15 @@ export default function InstallPrompt() {
   const [dismissed, setDismissed] = useState<boolean>(() =>
     isWithinDismissCooldown(),
   );
+  const [hasCookieDecision, setHasCookieDecision] = useState<boolean>(
+    () => readCookieConsent() !== null,
+  );
+
+  useEffect(() => {
+    const onDecision = () => setHasCookieDecision(true);
+    window.addEventListener(COOKIE_CONSENT_EVENT, onDecision);
+    return () => window.removeEventListener(COOKIE_CONSENT_EVENT, onDecision);
+  }, []);
 
   const isIOS = useSyncExternalStore(emptySubscribe, getIsIOS, () => false);
   const isInstalled = useSyncExternalStore(
@@ -78,7 +91,7 @@ export default function InstallPrompt() {
     };
   }, []);
 
-  if (isInstalled || dismissed) return null;
+  if (isInstalled || dismissed || !hasCookieDecision) return null;
 
   if (deferredPrompt) {
     return (

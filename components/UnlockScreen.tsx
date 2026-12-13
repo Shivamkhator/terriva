@@ -8,6 +8,7 @@ import {
 } from "@simplewebauthn/browser";
 import type { PublicKeyCredentialRequestOptionsJSON } from "@simplewebauthn/browser";
 import { getLockState, setLockState } from "@/lib/passkeyLock";
+import { triggerFeedback } from "@/lib/feedback";
 import {
   fetchAllUserDataInParallel,
   getCachedAuthState,
@@ -47,6 +48,7 @@ export function UnlockScreen({
 
   const completeUnlock = useCallback(
     (targetUserId?: string) => {
+      triggerFeedback("success");
       setLockState({
         isUnlocked: true,
         unlockedAt: Date.now(),

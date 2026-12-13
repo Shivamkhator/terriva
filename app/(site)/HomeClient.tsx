@@ -606,7 +606,7 @@ function FooterSection() {
              border border-white/20 text-white font-bold rounded-full hover:bg-white/10 
              md:text-lg"
         >
-          Your Profile
+          My Account
         </Link>
 
         <Link href="mailto:its.vamzeno@gmail.com" className="heart-btn">
@@ -614,15 +614,17 @@ function FooterSection() {
           <span className="text-sm w-[24vw] lg:w-[8vw] my-2">Contact Us</span>
         </Link>
       </div>
-      <div className="mt-8 flex flex-wrap items-center justify-center gap-6 text-xs text-white/75">
-        <Link href="/faq" className="hover:text-white underline underline-offset-4">
-          FAQ
-        </Link>
-        <Link href="/privacy" className="hover:text-white underline underline-offset-4">
-          Privacy Policy
-        </Link>
-        <Link href="/terms" className="hover:text-white underline underline-offset-4">
-          Terms &amp; Conditions
+      <div className="mt-6 flex flex-col items-center gap-3 text-xs text-white/75">
+        <div className="flex flex-wrap items-center justify-center gap-6">
+          <Link href="/privacy" className="hover:text-white underline underline-offset-4">
+            Privacy Policy
+          </Link>
+          <Link href="/terms" className="hover:text-white underline underline-offset-4">
+            Terms &amp; Conditions
+          </Link>
+        </div>
+        <Link href="/faq" className="hover:text-white underline underline-offset-4 text-center">
+          Frequently Asked Questions
         </Link>
       </div>
     </section>

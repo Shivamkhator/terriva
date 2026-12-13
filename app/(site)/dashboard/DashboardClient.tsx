@@ -317,7 +317,7 @@ export default function DashboardClient({
   // Period tracking state
   const [openStart, setOpenStart] = React.useState(false);
   const [openEnd, setOpenEnd] = React.useState(false);
-  const [hasEnded, setHasEnded] = React.useState(false);
+  const [hasEnded, setHasEnded] = React.useState(true);
   const [dateRange, setDateRange] = React.useState<DateRange>({
     from: undefined,
     to: undefined,
@@ -714,6 +714,7 @@ export default function DashboardClient({
           toast.success(
             isAuto ? "Period auto-saved" : "Period saved successfully",
           );
+          triggerFeedback("success");
           if (userId) {
             void fetchAllUserDataInParallel(userId, {
               includePeriods: false,
@@ -877,7 +878,7 @@ export default function DashboardClient({
 
     flowAutosaveTimerRef.current = setTimeout(() => {
       saveFlow(flowDate, flow, true);
-    }, 1000);
+    }, 3000);
 
     return () => {
       if (flowAutosaveTimerRef.current) {
@@ -899,7 +900,7 @@ export default function DashboardClient({
     const to = dateRange.to;
     periodAutosaveTimerRef.current = setTimeout(() => {
       savePeriod(from, to, true);
-    }, 1000);
+    }, 3000);
 
     return () => {
       if (periodAutosaveTimerRef.current) {
@@ -1285,32 +1286,6 @@ export default function DashboardClient({
                           </Popover>
                         </div>
 
-                        <div className="flex items-center gap-3 p-4 mt-6 bg-pink-50 rounded-lg border border-pink-200">
-                          <Checkbox
-                            id="has-ended"
-                            checked={hasEnded}
-                            onCheckedChange={(checked) => {
-                              const value = checked === true;
-                              periodDirtyRef.current = true;
-                              setHasEnded(value);
-                              if (!value) {
-                                setDateRange((prev) => ({
-                                  from: prev.from,
-                                  to: undefined,
-                                }));
-                              }
-                            }}
-                            className="border-pink-400 data-[state=checked]:bg-primary"
-                          />
-
-                          <Label
-                            htmlFor="has-ended"
-                            className="text-sm font-medium cursor-pointer"
-                          >
-                            My period has ended
-                          </Label>
-                        </div>
-
                         {hasEnded && (
                           <div className="space-y-2">
                             <Popover open={openEnd} onOpenChange={setOpenEnd}>
@@ -1348,6 +1323,7 @@ export default function DashboardClient({
                                     return isBeforeStart || isInFuture;
                                   }}
                                   onSelect={(date) => {
+                                    triggerFeedback("tap");
                                     periodDirtyRef.current = true;
                                     setDateRange((prev) => {
                                       if (!date) {
@@ -1367,6 +1343,33 @@ export default function DashboardClient({
                             </Popover>
                           </div>
                         )}
+
+                        <div className="flex items-center gap-3 p-4 mt-4 bg-pink-50 rounded-lg border border-pink-200">
+                          <Checkbox
+                            id="period-ongoing"
+                            checked={!hasEnded}
+                            onCheckedChange={(checked) => {
+                              triggerFeedback("tap");
+                              const stillOngoing = checked === true;
+                              periodDirtyRef.current = true;
+                              setHasEnded(!stillOngoing);
+                              if (stillOngoing) {
+                                setDateRange((prev) => ({
+                                  from: prev.from,
+                                  to: undefined,
+                                }));
+                              }
+                            }}
+                            className="border-pink-400 data-[state=checked]:bg-primary"
+                          />
+
+                          <Label
+                            htmlFor="period-ongoing"
+                            className="text-sm font-medium cursor-pointer"
+                          >
+                            My period is still ongoing
+                          </Label>
+                        </div>
                       </div>
 
                       {periodLength && dateRange.from && dateRange.to && (
@@ -1536,11 +1539,11 @@ export default function DashboardClient({
           if (!open) setDeleteFlowDate(null);
         }}
       >
-        <AlertDialogContent>
+        <AlertDialogContent className="max-w-sm">
           <AlertDialogHeader>
             <AlertDialogTitle>Delete Flow Data</AlertDialogTitle>
             <AlertDialogDescription>
-              Are you sure you want to delete the flow data for{" "}
+              Delete flow log for{" "}
               <span className="font-semibold">
                 {deleteFlowDate
                   ? new Date(deleteFlowDate + "T00:00:00").toLocaleDateString(
@@ -1549,7 +1552,7 @@ export default function DashboardClient({
                     )
                   : ""}
               </span>
-              ? This action cannot be undone.
+              ? This cannot be undone.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -1571,12 +1574,11 @@ export default function DashboardClient({
           if (!open) setDeletePeriodId(null);
         }}
       >
-        <AlertDialogContent>
+        <AlertDialogContent className="max-w-sm">
           <AlertDialogHeader>
             <AlertDialogTitle>Delete Period</AlertDialogTitle>
             <AlertDialogDescription>
-              Are you sure you want to delete this period record? This action
-              cannot be undone and may affect your cycle insights.
+              Delete this period record? This cannot be undone.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
