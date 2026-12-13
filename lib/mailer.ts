@@ -20,7 +20,9 @@ export async function sendMail({
   html: string;
 }) {
   await transporter.sendMail({
-    from: `"Terriva by Vamzeno" <${process.env.EMAIL_FROM || process.env.EMAIL_SERVER_USER}>`,
+    from:
+      process.env.EMAIL_FROM ||
+      `"Terriva by Vamzeno" <${process.env.EMAIL_SERVER_USER}>`,
     to,
     subject,
     html,

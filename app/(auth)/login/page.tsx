@@ -86,13 +86,17 @@ export default function SignInPage() {
 
         <button
           type="submit"
-          disabled={status === "sending"}
-          className="relative w-full rounded-xl py-3 font-medium text-white transition-all duration-200 hover:-translate-x-0.5 hover:-translate-y-0.5 disabled:opacity-70 bg-action hover:bg-teal-700 cursor-pointer"
+          disabled={!acceptedTerms || status === "sending"}
+          className="relative w-full rounded-xl py-3 font-medium text-white transition-all duration-200 hover:-translate-x-0.5 hover:-translate-y-0.5 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:translate-x-0 disabled:hover:translate-y-0 bg-action hover:bg-teal-700 cursor-pointer"
           style={{
             border: "0.5px solid #2a2a2a",
             boxShadow: "2px 2px 1px rgb(0, 0, 0)",
           }}
-          onMouseEnter={authHoverHandlers.primaryEnter}
+          onMouseEnter={
+            acceptedTerms && status !== "sending"
+              ? authHoverHandlers.primaryEnter
+              : undefined
+          }
           onMouseLeave={authHoverHandlers.primaryLeave}
         >
           {status === "sending" ? "Sending..." : "Continue with Email"}
@@ -110,6 +114,7 @@ export default function SignInPage() {
         {/* Google */}
         <button
           type="button"
+          disabled={!acceptedTerms}
           onClick={() => {
             if (!acceptedTerms) {
               toast.error(
@@ -121,12 +126,14 @@ export default function SignInPage() {
               callbackUrl: "/",
             });
           }}
-          className="flex w-full items-center justify-center gap-2 rounded-xl border border-gray-primary bg-white py-2.5 px-6 font-medium text-gray-primary transition-all duration-200 hover:-translate-x-0.5 hover:-translate-y-0.5 cursor-pointer"
+          className="flex w-full items-center justify-center gap-2 rounded-xl border border-gray-primary bg-white py-2.5 px-6 font-medium text-gray-primary transition-all duration-200 hover:-translate-x-0.5 hover:-translate-y-0.5 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:translate-x-0 disabled:hover:translate-y-0 cursor-pointer"
           style={{
             border: "0.5px solid #2aaa2a",
             boxShadow: "4px 4px 2px rgb(0, 0, 0)",
           }}
-          onMouseEnter={authHoverHandlers.secondaryEnter}
+          onMouseEnter={
+            acceptedTerms ? authHoverHandlers.secondaryEnter : undefined
+          }
           onMouseLeave={authHoverHandlers.secondaryLeave}
         >
           <Icon icon="flat-color-icons:google" className="h-5 w-5" />

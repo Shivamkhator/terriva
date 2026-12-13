@@ -74,7 +74,7 @@ export function setHapticsEnabled(enabled: boolean): void {
   }
 }
 
-function playTone(freq: number, durationSec: number, gainPeak = 0.045) {
+function playTone(freq: number, durationSec: number, gainPeak = 0.1) {
   const ctx = getAudioContext();
   if (!ctx) return;
 
@@ -107,14 +107,14 @@ export function triggerFeedback(kind: FeedbackKind = "tap"): void {
     try {
       const pattern =
         kind === "success"
-          ? [12, 30, 18]
+          ? [24, 32, 36]
           : kind === "warning"
-            ? [25, 35, 25]
+            ? [50, 40, 50]
             : kind === "delete"
-              ? [35, 40, 50]
+              ? [75, 50, 100]
               : kind === "tick"
-                ? 6
-                : 10;
+                ? 12
+                : 24;
       navigator.vibrate(pattern);
     } catch {
       // Ignore vibration errors on unsupported browsers
@@ -124,16 +124,16 @@ export function triggerFeedback(kind: FeedbackKind = "tap"): void {
   if (isSoundEnabled()) {
     try {
       if (kind === "success") {
-        playTone(523.25, 0.11, 0.04);
-        setTimeout(() => playTone(659.25, 0.14, 0.04), 70);
+        playTone(523.25, 0.11, 0.12);
+        setTimeout(() => playTone(659.25, 0.14, 0.08), 70);
       } else if (kind === "warning") {
-        playTone(320, 0.12, 0.04);
+        playTone(320, 0.12, 0.12);
       } else if (kind === "delete") {
-        playTone(240, 0.16, 0.05);
+        playTone(240, 0.16, 0.15);
       } else if (kind === "tick") {
-        playTone(520, 0.028, 0.014);
+        playTone(520, 0.028, 0.036);
       } else {
-        playTone(440, 0.05, 0.025);
+        playTone(440, 0.05, 0.07);
       }
     } catch {
       // Ignore Web Audio errors
