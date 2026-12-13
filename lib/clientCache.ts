@@ -5,8 +5,8 @@ import type {
   UserPreferences,
 } from "@/lib/userData";
 
-export const CLIENT_CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
-export const BACKGROUND_REVALIDATE_AFTER_MS = 60 * 1000; // 1 minute SWR window
+export const CLIENT_CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24h stale-while-revalidate retention
+export const BACKGROUND_REVALIDATE_AFTER_MS = 5 * 60 * 1000; // 5 min fresh window
 
 const AUTH_CACHE_KEY = "terriva_auth_cache";
 const PASSKEY_INFO_KEY = "terriva_passkey_info";
@@ -256,9 +256,14 @@ export async function fetchAllUserDataInParallel(
       counts: includePasskeyCheck ? "1" : "0",
     });
 
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 8000);
     const bundleRes = await fetch(`/api/user/bundle?${query.toString()}`, {
       cache: "no-store",
-    }).catch(() => null);
+      signal: controller.signal,
+    })
+      .catch(() => null)
+      .finally(() => window.clearTimeout(timeoutId));
 
     if (bundleRes?.status === 401) {
       clearAllClientCaches();

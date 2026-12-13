@@ -386,7 +386,10 @@ export default function DashboardClient({
     return t;
   }, []);
 
-  const skipInitialInsightsFetch = React.useRef(initialInsights !== undefined);
+  const skipInitialInsightsFetch = React.useRef(
+    initialInsights !== undefined ||
+      getCachedCycleData(userId)?.insights !== undefined,
+  );
 
   // Sync SSR props into the 10-minute browser cache
   useEffect(() => {
@@ -533,9 +536,7 @@ export default function DashboardClient({
           redirectToLoginOnExpiredSession(router);
           return;
         }
-        if (!res.ok) {
-          if (isMounted) setInsights(null);
-        } else {
+        if (res.ok) {
           const data = await res.json();
           if (isMounted) {
             setInsights(data);
@@ -543,7 +544,7 @@ export default function DashboardClient({
           }
         }
       } catch {
-        if (isMounted) setInsights(null);
+        // Keep existing cached insights on transient fetch errors
       } finally {
         if (isMounted) setLoadingInsights(false);
       }
@@ -553,7 +554,7 @@ export default function DashboardClient({
     return () => {
       isMounted = false;
     };
-  }, [periods.length, flowDate, router, userId]);
+  }, [periods.length, router, userId]);
 
   const startDate = dateRange?.from ? formatDate(dateRange.from) : "Start date";
   const endDate = dateRange?.to ? formatDate(dateRange.to) : "End date";
